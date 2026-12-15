@@ -40,11 +40,128 @@ let chartAnalyticsBarInstance = null
 let chartAnalyticsRadarInstance = null
 
 // ---------------------------------------------------------------
+// HELPER UX: escape HTML, pencarian, angka berjalan, skeleton
+// ---------------------------------------------------------------
+const byId = id => document.getElementById(id)
+
+// Nama/jabatan diisi user lain -> WAJIB di-escape sebelum masuk innerHTML
+// (kalau tidak, orang bisa mendaftar dengan nama berisi <script> dan
+// kode itu jalan di browser semua pegawai yang membuka halaman).
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
+// huruf kecil + tanpa aksen, supaya "Maria", "maria", "MARÍA" dianggap sama
+const normChar = c => c.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const normalizeText = s => [...String(s ?? '')].map(normChar).join('')
+const tokenize = q => normalizeText(q).trim().split(/\s+/).filter(Boolean)
+
+// Bungkus huruf yang cocok dengan <mark>, tetap aman dari HTML injection.
+function highlightMatch(text, tokens) {
+  const raw = String(text ?? '')
+  if (!tokens.length) return escapeHtml(raw)
+  const chars = [...raw]
+  const norm = chars.map(normChar)
+  if (norm.some(n => n.length !== 1)) return escapeHtml(raw) // karakter aneh: jangan highlight, tapi tetap aman
+  const flat = norm.join('')
+  const marked = new Array(chars.length).fill(false)
+  for (const t of tokens) {
+    let i = flat.indexOf(t)
+    while (i !== -1) {
+      for (let k = i; k < i + t.length; k++) marked[k] = true
+      i = flat.indexOf(t, i + t.length)
+    }
+  }
+  let out = '', open = false
+  chars.forEach((c, idx) => {
+    if (marked[idx] && !open) { out += '<mark class="hl">'; open = true }
+    else if (!marked[idx] && open) { out += '</mark>'; open = false }
+    out += escapeHtml(c)
+  })
+  return open ? out + '</mark>' : out
+}
+
+const debounce = (fn, ms = 100) => {
+  let t
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms) }
+}
+
+const withTimeout = (promise, ms, message) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms))])
+
+const prefersReducedMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// Angka "berjalan" dari nilai sebelumnya ke nilai baru.
+function animateNumber(el, to, { decimals = 0, suffix = '' } = {}) {
+  if (!el) return
+  const from = Number(el.dataset.val ?? 0) || 0
+  el.dataset.val = to
+  const fmt = v => v.toFixed(decimals) + suffix
+  cancelAnimationFrame(el._raf)
+  if (prefersReducedMotion() || from === to) { el.innerText = fmt(to); return }
+  const start = performance.now(), dur = 700
+  const tick = now => {
+    const p = Math.min((now - start) / dur, 1)
+    el.innerText = fmt(from + (to - from) * (1 - Math.pow(1 - p, 3)))
+    if (p < 1) el._raf = requestAnimationFrame(tick)
+  }
+  el._raf = requestAnimationFrame(tick)
+}
+
+// Skeleton layar penuh. Class "app-booting" juga dipasang lebih awal oleh
+// skrip kecil di <head> index.html supaya tidak ada kedipan form login.
+function showSkeleton() {
+  const saved = localStorage.getItem('theme')
+  const dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
+  document.documentElement.classList.toggle('dark', dark) // supaya warna skeleton sama dengan app
+  const sk = byId('app-skeleton')
+  if (sk && !document.documentElement.classList.contains('app-booting')) {
+    sk.classList.remove('sk-out')
+    sk.classList.add('sk-in')
+  }
+  document.documentElement.classList.add('app-booting')
+}
+
+function hideSkeleton() {
+  const root = document.documentElement
+  if (!root.classList.contains('app-booting')) return
+  const sk = byId('app-skeleton')
+  if (sk) sk.classList.add('sk-out')
+  setTimeout(() => {
+    root.classList.remove('app-booting')
+    if (sk) sk.classList.remove('sk-out', 'sk-in')
+  }, 350)
+}
+
+// Pasang event pencarian & filter lewat JS (bukan atribut onclick di HTML),
+// jadi tidak bergantung pada fungsi global dan bisa di-debounce.
+function initInteractions() {
+  const wire = (inputId, clearId, selectId, render) => {
+    const input = byId(inputId), clear = byId(clearId), select = byId(selectId)
+    const syncClear = () => { if (clear && input) clear.classList.toggle('hidden', !input.value) }
+    if (input) {
+      input.setAttribute('autocomplete', 'off')
+      input.addEventListener('input', syncClear)
+      input.addEventListener('input', debounce(render, 90))
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && input.value) { input.value = ''; syncClear(); render() }
+      })
+    }
+    if (clear) clear.addEventListener('click', () => { input.value = ''; syncClear(); input.focus(); render() })
+    if (select) select.addEventListener('change', render)
+  }
+  wire('search-employee', 'search-employee-clear', 'filter-employee-status', () => renderEmployeeGrid())
+  wire('search-activity', 'search-activity-clear', 'filter-activity-division', () => renderActivitiesTable())
+}
+
+// ---------------------------------------------------------------
 // INIT / AUTH FLOW
 // (dibungkus try-catch total supaya kalau ada error apapun,
 // halaman TIDAK blank putih -- selalu jatuh balik ke layar login)
 // ---------------------------------------------------------------
 async function init() {
+  initInteractions()
+
   const oauthError = readOAuthErrorFromUrl()
   if (oauthError) {
     // Login Google ditolak database (mis. bukan email admin). Tampilkan
@@ -63,11 +180,14 @@ async function init() {
     console.error('[SIMBAK] init() error, fallback ke layar login:', err)
     showAuthScreen()
   }
+  window.__simbakReady = true // memberi tahu skrip pengaman di <head> bahwa app sudah memegang kendali
 
   try {
-    supabase.auth.onAuthStateChange(async (event, session) => {
+    supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' && session) {
-        await handleAuthedSession(session)
+        // SIGNED_IN juga muncul lagi saat tab difokuskan ulang; abaikan kalau sesi ini sudah aktif
+        if (currentUser && currentUser.userId === session.user.id) return
+        setTimeout(() => handleAuthedSession(session), 0)
       }
       if (event === 'SIGNED_OUT') {
         showAuthScreen()
@@ -78,9 +198,23 @@ async function init() {
   }
 }
 
+let authInFlight = false
+const MIN_SKELETON_MS = 450 // skeleton minimal tampil segini lama, supaya tidak berkedip kalau server sangat cepat
+
 async function handleAuthedSession(session) {
+  if (authInFlight) return
+  authInFlight = true
+  showSkeleton()
+  const startedAt = performance.now()
+
   try {
-    const profile = await fetchProfileByUserId(session.user.id)
+    // Profil + daftar pegawai + kegiatan diambil BERSAMAAN (sebelumnya berurutan,
+    // jadi total waktunya penjumlahan semua).
+    const [profile, emps, acts] = await withTimeout(
+      Promise.all([fetchProfileByUserId(session.user.id), fetchEmployees(), fetchActivities()]),
+      20000,
+      'Koneksi ke server terlalu lama'
+    )
     const dataSudahLengkap = profile && profile.nip && profile.nip !== '-' && profile.division && profile.division !== '-' && profile.role && profile.role !== '-'
 
     if (!profile || (!profile.profileCompleted && !dataSudahLengkap)) {
@@ -101,12 +235,20 @@ async function handleAuthedSession(session) {
       name: profile.name,
       role: profile.role
     }
+    employees = emps
+    activities = acts
 
-    await loadAllDataFromSupabase()
+    const sisa = MIN_SKELETON_MS - (performance.now() - startedAt)
+    if (sisa > 0) await new Promise(resolve => setTimeout(resolve, sisa))
     enterMainApp()
   } catch (err) {
     console.error('[SIMBAK] handleAuthedSession error:', err)
     showAuthScreen()
+    showToast(String(err.message || '').includes('terlalu lama')
+      ? 'Server lama merespons. Coba muat ulang halaman.'
+      : 'Gagal memuat data. Coba login lagi.')
+  } finally {
+    authInFlight = false
   }
 }
 
@@ -117,12 +259,15 @@ async function loadAllDataFromSupabase() {
 }
 
 function showAuthScreen() {
+  document.documentElement.classList.remove('dark') // layar login selalu tema terang
+  hideSkeleton()
   document.getElementById('auth-screen').classList.remove('hidden')
   document.getElementById('complete-profile-screen').classList.add('hidden')
   document.getElementById('main-app').classList.add('hidden')
 }
 
 function showCompleteProfileScreen(googleUser) {
+  hideSkeleton()
   document.getElementById('auth-screen').classList.add('hidden')
   document.getElementById('main-app').classList.add('hidden')
   document.getElementById('complete-profile-screen').classList.remove('hidden')
@@ -197,7 +342,20 @@ async function handleCpNipBlur() {
 }
 
 async function handleGoogleSignIn() {
-  await signInWithGoogle()
+  const btn = byId('google-signin-btn')
+  const original = btn ? btn.innerHTML : ''
+  if (btn) {
+    btn.disabled = true
+    btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>Mengalihkan ke Google...</span>'
+  }
+  try {
+    await signInWithGoogle()
+  } finally {
+    // Biasanya halaman sudah pindah ke Google. Kalau masih di sini (gagal / tombol Back), pulihkan tombol.
+    setTimeout(() => {
+      if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = original }
+    }, 4000)
+  }
   // Browser akan redirect ke Google lalu kembali lagi ke app;
   // sisanya ditangani oleh onAuthStateChange di init().
 }
@@ -294,7 +452,7 @@ async function handleLoginSubmit() {
       return
     }
 
-    if (btn) { btn.disabled = true; btn.innerText = 'Memproses...' }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i>Memproses...' }
     await signInManual({ email, password })
     // Selanjutnya ditangani oleh onAuthStateChange (SIGNED_IN) di init().
   } catch (err) {
@@ -389,7 +547,7 @@ async function handleRegisterSubmit() {
       return
     }
 
-    if (btn) { btn.disabled = true; btn.innerText = 'Mendaftarkan...' }
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin mr-2"></i>Mendaftarkan...' }
     const result = await signUpManual({ email, password, fullName: name, nip, timKerja: division, jabatan: role })
 
     if (result.session) {
@@ -577,12 +735,15 @@ function toggleAuthTab(tab) {
 function enterMainApp() {
   document.getElementById('auth-screen').classList.add('hidden')
   document.getElementById('complete-profile-screen').classList.add('hidden')
-  document.getElementById('main-app').classList.remove('hidden')
+  const appEl = document.getElementById('main-app')
+  appEl.classList.remove('hidden')
+  appEl.classList.add('app-enter')
 
   updateUserBadgeUI()
   updateAdminGatedUI()
   initTheme()
   refreshAllViews()
+  hideSkeleton()
 }
 
 // Tampilkan/sembunyikan elemen yang hanya boleh dipakai Admin
@@ -646,11 +807,11 @@ function renderDashboard() {
     return { ...emp, hours, percent, status, actCount }
   })
 
-  document.getElementById('kpi-total-employees').innerText = employees.length
-  document.getElementById('kpi-avg-workload').innerText = `${(totalWorkloadSum / totalEmps).toFixed(1)}%`
-  document.getElementById('kpi-overload-count').innerText = overloadCount
-  document.getElementById('kpi-optimal-count').innerText = optimalCount
-  document.getElementById('kpi-underload-count').innerText = underloadCount
+  animateNumber(byId('kpi-total-employees'), employees.length)
+  animateNumber(byId('kpi-avg-workload'), totalWorkloadSum / totalEmps, { decimals: 1, suffix: '%' })
+  animateNumber(byId('kpi-overload-count'), overloadCount)
+  animateNumber(byId('kpi-optimal-count'), optimalCount)
+  animateNumber(byId('kpi-underload-count'), underloadCount)
 
   const sorted = [...empDataList].sort((a, b) => b.percent - a.percent)
   const tbody = document.getElementById('dashboard-priority-table-body')
@@ -661,10 +822,10 @@ function renderDashboard() {
     tr.className = 'hover:bg-slate-50 transition'
     tr.innerHTML = `
       <td class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">
-        <div>${emp.name}</div>
-        <div class="text-xs text-slate-400 font-normal">NIP: ${emp.nip}</div>
+        <div>${escapeHtml(emp.name)}</div>
+        <div class="text-xs text-slate-400 font-normal">NIP: ${escapeHtml(emp.nip)}</div>
       </td>
-      <td class="py-3.5 px-4 sm:px-6 text-slate-600">${emp.division}</td>
+      <td class="py-3.5 px-4 sm:px-6 text-slate-600">${escapeHtml(emp.division)}</td>
       <td class="py-3.5 px-4 sm:px-6 font-medium text-slate-700">${emp.actCount} Kegiatan</td>
       <td class="py-3.5 px-4 sm:px-6 font-bold text-slate-800">${emp.hours.toFixed(1)} Jam</td>
       <td class="py-3.5 px-4 sm:px-6 font-bold ${emp.status.textClass}">${emp.percent}%</td>
@@ -679,20 +840,32 @@ function renderDashboard() {
 }
 
 function renderActivitiesTable() {
-  const searchQuery = document.getElementById('search-activity')?.value.toLowerCase()
-  const filterDiv = document.getElementById('filter-activity-division')?.value
-  const tbody = document.getElementById('activities-table-body')
+  const rawQuery = byId('search-activity')?.value || ''
+  const tokens = tokenize(rawQuery)
+  const filterDiv = byId('filter-activity-division')?.value || 'ALL'
+  const tbody = byId('activities-table-body')
+  const countEl = byId('activity-result-count')
   tbody.innerHTML = ''
 
+  const empById = new Map(employees.map(e => [e.id, e]))
   const filtered = activities.filter(act => {
-    const emp = employees.find(e => e.id === act.empId)
-    const matchesSearch = act.name.toLowerCase().includes(searchQuery) || (emp && emp.name.toLowerCase().includes(searchQuery))
+    const emp = empById.get(act.empId)
+    const hay = normalizeText(`${act.name} ${emp ? emp.name : ''} ${emp ? emp.division : ''}`)
+    const matchesSearch = tokens.every(t => hay.includes(t))
     const matchesDiv = filterDiv === 'ALL' || (emp && emp.division === filterDiv)
     return matchesSearch && matchesDiv
   })
 
+  if (countEl) {
+    const aktif = tokens.length > 0 || filterDiv !== 'ALL'
+    countEl.textContent = aktif ? `Menampilkan ${filtered.length} dari ${activities.length} kegiatan` : `${activities.length} kegiatan`
+  }
+
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-slate-400 italic">Tidak ada kegiatan yang ditemukan.</td></tr>`
+    const pesan = tokens.length
+      ? `Tidak ada kegiatan yang cocok dengan “${escapeHtml(rawQuery.trim())}”`
+      : (activities.length ? 'Tidak ada kegiatan untuk filter ini.' : 'Belum ada kegiatan.')
+    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-10 text-slate-400"><i class="fa-regular fa-folder-open text-2xl mb-2 block"></i>${pesan}</td></tr>`
     return
   }
 
@@ -707,10 +880,10 @@ function renderActivitiesTable() {
     const tr = document.createElement('tr')
     tr.className = 'hover:bg-slate-50 transition'
     tr.innerHTML = `
-      <td class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">${act.name}</td>
+      <td class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">${highlightMatch(act.name, tokens)}</td>
       <td class="py-3.5 px-4 sm:px-6 text-slate-700">
-        <div class="font-bold">${emp ? emp.name : '-'}</div>
-        <div class="text-[11px] text-slate-400">${emp ? emp.division : ''}</div>
+        <div class="font-bold">${emp ? highlightMatch(emp.name, tokens) : '-'}</div>
+        <div class="text-[11px] text-slate-400">${emp ? escapeHtml(emp.division) : ''}</div>
       </td>
       <td class="py-3.5 px-4 sm:px-6 text-center font-medium">${act.normVal} ${act.normUnit}</td>
       <td class="py-3.5 px-4 sm:px-6 text-center font-medium">${act.volume} Target</td>
@@ -775,40 +948,80 @@ async function handleSaveNewEmployee(event) {
   }
 }
 
-function renderEmployeeGrid() {
-  const searchQuery = document.getElementById('search-employee')?.value.toLowerCase()
-  const statusFilter = document.getElementById('filter-employee-status')?.value
-  const container = document.getElementById('employee-grid-container')
-  container.innerHTML = ''
+function renderEmployeeGrid(opts = {}) {
+  const animate = !!opts.animate // animasi masuk hanya saat membuka tab, bukan tiap ketikan
+  const rawQuery = byId('search-employee')?.value || ''
+  const tokens = tokenize(rawQuery)
+  const statusFilter = byId('filter-employee-status')?.value || 'ALL'
+  const container = byId('employee-grid-container')
+  const countEl = byId('employee-result-count')
+
+  const metrics = new Map(employees.map(emp => {
+    const percent = getEmployeeWorkloadPercent(emp.id)
+    return [emp.id, { percent, status: getWorkloadStatus(percent), hours: getEmployeeTotalHours(emp.id) }]
+  }))
 
   const filtered = employees.filter(emp => {
-    const percent = getEmployeeWorkloadPercent(emp.id)
-    const status = getWorkloadStatus(percent).label.toUpperCase()
-    const matchesSearch = emp.name.toLowerCase().includes(searchQuery) || emp.role.toLowerCase().includes(searchQuery) || emp.division.toLowerCase().includes(searchQuery)
-    const matchesStatus = statusFilter === 'ALL' || status === statusFilter
+    const hay = normalizeText(`${emp.name} ${emp.role} ${emp.division} ${emp.nip}`)
+    const matchesSearch = tokens.every(t => hay.includes(t))
+    const matchesStatus = statusFilter === 'ALL' || metrics.get(emp.id).status.label.toUpperCase() === statusFilter
     return matchesSearch && matchesStatus
   })
 
+  // Saat mencari: yang namanya diawali huruf yang diketik tampil duluan, lalu urut abjad.
+  if (tokens.length) {
+    const q0 = normalizeText(rawQuery).trim()
+    const rank = emp => {
+      const n = normalizeText(emp.name)
+      if (n.startsWith(q0)) return 0
+      if (n.split(/\s+/).some(w => tokens.some(t => w.startsWith(t)))) return 1
+      if (tokens.every(t => n.includes(t))) return 2
+      return 3
+    }
+    filtered.sort((x, y) => rank(x) - rank(y) || x.name.localeCompare(y.name, 'id'))
+  }
+
+  if (countEl) {
+    const aktif = tokens.length > 0 || statusFilter !== 'ALL'
+    countEl.textContent = aktif ? `Menampilkan ${filtered.length} dari ${employees.length} pegawai` : `${employees.length} pegawai`
+  }
+
+  container.innerHTML = ''
+
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="col-span-full text-center py-8 text-slate-400 italic">Tidak ada pegawai yang ditemukan.</div>`
+    const aktif = tokens.length > 0 || statusFilter !== 'ALL'
+    const pesan = tokens.length
+      ? `Tidak ada pegawai yang cocok dengan “${escapeHtml(rawQuery.trim())}”`
+      : (aktif ? 'Tidak ada pegawai untuk filter ini.' : 'Belum ada pegawai.')
+    container.innerHTML = `<div class="col-span-full text-center py-12 text-slate-400">
+      <i class="fa-regular fa-face-frown text-3xl mb-3 block"></i>
+      <p class="font-semibold text-slate-500">${pesan}</p>
+      ${aktif ? '<button type="button" id="employee-reset-filter" class="mt-3 text-xs font-bold text-bps-blue hover:underline">Reset pencarian & filter</button>' : ''}
+    </div>`
+    const resetBtn = byId('employee-reset-filter')
+    if (resetBtn) resetBtn.onclick = () => {
+      byId('search-employee').value = ''
+      byId('filter-employee-status').value = 'ALL'
+      byId('search-employee-clear')?.classList.add('hidden')
+      renderEmployeeGrid()
+    }
     return
   }
 
-  filtered.forEach(emp => {
-    const hours = getEmployeeTotalHours(emp.id)
-    const percent = getEmployeeWorkloadPercent(emp.id)
-    const status = getWorkloadStatus(percent)
+  filtered.forEach((emp, i) => {
+    const { hours, percent, status } = metrics.get(emp.id)
 
     const card = document.createElement('div')
     card.onclick = () => openModalEmployeeDetail(emp.id)
-    card.className = 'bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm cursor-pointer hover:shadow-md hover:border-bps-blue/40 transition'
+    card.className = 'bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm cursor-pointer lift' + (animate ? ' fade-up' : '')
+    if (animate) card.style.setProperty('--d', `${Math.min(i, 11) * 45}ms`)
     card.innerHTML = `
       <div class="flex items-center gap-3 mb-4">
-        <img src="${emp.photo || DEFAULT_PHOTO}" class="w-12 h-12 rounded-full object-cover border-2 border-slate-100">
+        <img src="${escapeHtml(emp.photo || DEFAULT_PHOTO)}" alt="Foto ${escapeHtml(emp.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${DEFAULT_PHOTO}'" class="w-12 h-12 rounded-full object-cover border-2 border-slate-100">
         <div class="overflow-hidden">
-          <p class="font-bold text-sm text-slate-800 truncate">${emp.name}</p>
-          <p class="text-xs text-slate-500 truncate">${emp.role}</p>
-          <span class="inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 bg-blue-50 text-bps-blue rounded-md">${emp.division}</span>
+          <p class="font-bold text-sm text-slate-800 truncate">${highlightMatch(emp.name, tokens)}</p>
+          <p class="text-xs text-slate-500 truncate">${highlightMatch(emp.role, tokens)}</p>
+          <span class="inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 bg-blue-50 text-bps-blue rounded-md">${highlightMatch(emp.division, tokens)}</span>
         </div>
       </div>
       <div class="space-y-1.5">
@@ -817,7 +1030,7 @@ function renderEmployeeGrid() {
           <span class="font-bold text-slate-700">${hours.toFixed(1)} / ${STANDARD_EFF_HOURS} h</span>
         </div>
         <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-          <div class="${status.barClass} h-2 rounded-full" style="width: ${Math.min(percent, 100)}%"></div>
+          <div class="${status.barClass} h-2 rounded-full${animate ? ' bar-grow' : ''}" style="width: ${Math.min(percent, 100)}%"></div>
         </div>
         <div class="flex justify-between items-center text-[11px]">
           <span class="text-slate-400">Persentase Beban:</span>
@@ -1100,7 +1313,7 @@ function openModalEmployeeDetail(empId) {
       const totalHours = (getNormaHours(a) * a.volume).toFixed(1)
       const tr = document.createElement('tr')
       tr.innerHTML = `
-        <td class="p-3 font-semibold text-slate-800">${a.name}</td>
+        <td class="p-3 font-semibold text-slate-800">${escapeHtml(a.name)}</td>
         <td class="p-3 text-center">${a.normVal} ${a.normUnit}</td>
         <td class="p-3 text-center">${a.volume} Target</td>
         <td class="p-3 text-center font-bold text-bps-blue">${totalHours} h</td>
@@ -1141,7 +1354,7 @@ function showToast(msg) {
 function refreshAllViews() {
   renderDashboard()
   renderActivitiesTable()
-  renderEmployeeGrid()
+  renderEmployeeGrid({ animate: true })
   renderCharts()
 }
 

@@ -145,6 +145,59 @@
         html.dark ::-webkit-scrollbar-thumb { background: var(--d-surface-4); }
         html.dark ::-webkit-scrollbar-thumb:hover { background: #3a5164; }
 
+        /* ============================================================
+           ANIMASI HALUS & SKELETON
+           ============================================================ */
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+        @keyframes barGrow { from { transform: scaleX(0); } }
+        @keyframes appIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes skIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* fill-mode "backwards" (bukan "both") supaya hover transform tetap jalan setelah animasi selesai */
+        .fade-up { animation: fadeUp .5s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: var(--d, 0ms); }
+        .stagger-in > * { animation: fadeUp .5s cubic-bezier(.2,.8,.2,1) backwards; }
+        .stagger-in > *:nth-child(2) { animation-delay: 60ms; }
+        .stagger-in > *:nth-child(3) { animation-delay: 120ms; }
+        .stagger-in > *:nth-child(4) { animation-delay: 180ms; }
+        .stagger-in > *:nth-child(5) { animation-delay: 240ms; }
+        .bar-grow { transform-origin: left center; animation: barGrow .9s cubic-bezier(.2,.8,.2,1) .15s backwards; }
+        .app-enter { animation: appIn .5s ease-out; }
+
+        /* kartu "terangkat" saat di-hover */
+        .lift { transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease, border-color .22s ease; }
+        .lift:hover { transform: translateY(-4px); box-shadow: 0 14px 28px -10px rgba(0, 43, 73, .25); }
+        .lift:active { transform: translateY(-1px); }
+        html.dark .lift:hover { box-shadow: 0 14px 28px -10px rgba(0, 0, 0, .65); border-color: var(--d-border-strong); }
+
+        button { transition-property: color, background-color, border-color, box-shadow, transform, opacity; transition-duration: .15s; }
+        button:not(:disabled):active { transform: scale(.97); }
+        button:disabled { opacity: .7; cursor: not-allowed; }
+
+        /* hasil pencarian: huruf yang cocok di-highlight */
+        mark.hl { background: rgba(0, 123, 255, .18); color: inherit; border-radius: 3px; padding: 0 1px; }
+        html.dark mark.hl { background: rgba(90, 170, 255, .3); }
+
+        /* --- Skeleton layar penuh (saat membuka app / setelah login) --- */
+        #app-skeleton { display: none; position: fixed; inset: 0; z-index: 60; overflow: hidden; background: #f8fafc; transition: opacity .35s ease; }
+        html.app-booting #app-skeleton { display: block; }
+        html.app-booting #auth-screen, html.app-booting #complete-profile-screen { display: none !important; }
+        #app-skeleton.sk-in { animation: skIn .3s ease both; }
+        #app-skeleton.sk-out { opacity: 0; pointer-events: none; }
+        html.dark #app-skeleton { background: var(--d-bg); }
+        .sk { border-radius: 10px; background: linear-gradient(90deg, #e6ebf1 25%, #f4f7fa 40%, #e6ebf1 55%); background-size: 300% 100%; animation: shimmer 1.5s linear infinite; }
+        html.dark .sk { background: linear-gradient(90deg, #1b2a37 25%, #26394a 40%, #1b2a37 55%); background-size: 300% 100%; }
+        .sk-navy { border-radius: 10px; background: linear-gradient(90deg, rgba(255,255,255,.07) 25%, rgba(255,255,255,.15) 40%, rgba(255,255,255,.07) 55%); background-size: 300% 100%; animation: shimmer 1.5s linear infinite; }
+        .sk-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; }
+        .sk-bar { background: #fff; border-bottom: 1px solid #e2e8f0; }
+        html.dark .sk-card { background: var(--d-surface); border-color: var(--d-border); }
+        html.dark .sk-bar { background: var(--d-surface); border-color: var(--d-border); }
+
+        /* hormati pengguna yang mematikan animasi di sistemnya */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+        }
+
         .site-footer {
             background-color: #111625;
             color: #94a3b8;
@@ -183,8 +236,66 @@
         @media (max-width: 900px) { .footer-grid { grid-template-columns: 1fr 1fr; } }
         @media (max-width: 550px) { .footer-grid { grid-template-columns: 1fr; } .footer-bottom { flex-direction: column; align-items: flex-start; } }
     </style>
+    <script>
+    // Jalan sebelum halaman tergambar: kalau sepertinya sudah login (token tersimpan
+    // atau baru balik dari Google), langsung tampilkan skeleton -- bukan form login
+    // yang berkedip dulu. Dibatalkan otomatis oleh main.js begitu status login jelas.
+    (function () {
+      try {
+        var root = document.documentElement, found = false, i, k;
+        for (i = 0; i < localStorage.length; i++) {
+          k = localStorage.key(i);
+          if (k && /^sb-.*-auth-token$/.test(k)) { found = true; break; }
+        }
+        if (found || /access_token=|[?&]code=/.test(location.hash + location.search)) {
+          root.classList.add('app-booting');
+          var t = localStorage.getItem('theme');
+          if (t === 'dark' || (!t && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) root.classList.add('dark');
+          setTimeout(function () { if (!window.__simbakReady) root.classList.remove('app-booting'); }, 15000);
+        }
+      } catch (e) {}
+    })();
+    </script>
 </head>
 <body class="h-full font-sans text-slate-800 antialiased bg-slate-50">
+    <!-- SKELETON: tampil saat app dibuka / setelah login, sampai data siap -->
+    <div id="app-skeleton" role="status" aria-live="polite">
+        <span class="sr-only">Memuat SIMBAK...</span>
+        <div class="flex h-full">
+            <aside class="hidden md:flex w-64 shrink-0 bg-bps-navy flex-col p-5">
+                <div class="flex items-center gap-3 pb-6 border-b border-white/10">
+                    <div class="sk-navy w-11 h-11"></div>
+                    <div class="flex-1 space-y-2"><div class="sk-navy h-3.5 w-20"></div><div class="sk-navy h-2.5 w-28"></div></div>
+                </div>
+                <div class="space-y-3 mt-6"><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div></div>
+                <div class="mt-auto flex items-center gap-3 pt-5 border-t border-white/10">
+                    <div class="sk-navy w-10 h-10 !rounded-full"></div>
+                    <div class="flex-1 space-y-2"><div class="sk-navy h-3 w-24"></div><div class="sk-navy h-2.5 w-16"></div></div>
+                </div>
+            </aside>
+            <div class="flex-1 min-w-0 flex flex-col">
+                <div class="sk-bar h-16 shrink-0 flex items-center justify-between px-4 sm:px-8">
+                    <div class="flex items-center gap-3"><div class="sk h-7 w-24"></div><div class="sk h-6 w-48 sm:w-64"></div></div>
+                    <div class="hidden sm:flex items-center gap-3"><div class="sk h-9 w-44"></div><div class="sk h-9 w-32"></div></div>
+                </div>
+                <div class="p-4 sm:p-8 space-y-6 overflow-hidden">
+                    <div class="sk h-[88px] w-full !rounded-2xl"></div>
+                    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4"><div class="sk-card p-4 sm:p-5 flex items-center justify-between"><div class="space-y-2.5 flex-1"><div class="sk h-2.5 w-20"></div><div class="sk h-6 w-12"></div><div class="sk h-2.5 w-24"></div></div><div class="sk w-11 h-11 flex-shrink-0"></div></div><div class="sk-card p-4 sm:p-5 flex items-center justify-between"><div class="space-y-2.5 flex-1"><div class="sk h-2.5 w-20"></div><div class="sk h-6 w-12"></div><div class="sk h-2.5 w-24"></div></div><div class="sk w-11 h-11 flex-shrink-0"></div></div><div class="sk-card p-4 sm:p-5 flex items-center justify-between"><div class="space-y-2.5 flex-1"><div class="sk h-2.5 w-20"></div><div class="sk h-6 w-12"></div><div class="sk h-2.5 w-24"></div></div><div class="sk w-11 h-11 flex-shrink-0"></div></div><div class="sk-card p-4 sm:p-5 flex items-center justify-between"><div class="space-y-2.5 flex-1"><div class="sk h-2.5 w-20"></div><div class="sk h-6 w-12"></div><div class="sk h-2.5 w-24"></div></div><div class="sk w-11 h-11 flex-shrink-0"></div></div><div class="sk-card p-4 sm:p-5 flex items-center justify-between col-span-2 sm:col-span-1"><div class="space-y-2.5 flex-1"><div class="sk h-2.5 w-20"></div><div class="sk h-6 w-12"></div><div class="sk h-2.5 w-24"></div></div><div class="sk w-11 h-11 flex-shrink-0"></div></div></div>
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        <div class="sk-card p-5 lg:col-span-2 space-y-4">
+                            <div class="sk h-4 w-56"></div><div class="sk h-3 w-72 max-w-full"></div>
+                            <div class="flex items-end gap-4 h-44 pt-2"><div class="sk flex-1" style="height:70px"></div><div class="sk flex-1" style="height:120px"></div><div class="sk flex-1" style="height:95px"></div><div class="sk flex-1" style="height:150px"></div><div class="sk flex-1" style="height:65px"></div><div class="sk flex-1" style="height:110px"></div></div>
+                        </div>
+                        <div class="sk-card p-5 space-y-4 hidden lg:flex flex-col items-center">
+                            <div class="sk h-4 w-40 self-start"></div><div class="sk w-40 h-40 !rounded-full mt-3"></div>
+                        </div>
+                    </div>
+                    <div class="sk-card p-5 space-y-4"><div class="sk h-4 w-44"></div><div class="flex items-center gap-4"><div class="sk h-4 w-1/4"></div><div class="sk h-4 w-1/6"></div><div class="sk h-4 w-1/6"></div><div class="sk h-6 w-20 ml-auto"></div></div><div class="flex items-center gap-4"><div class="sk h-4 w-1/4"></div><div class="sk h-4 w-1/6"></div><div class="sk h-4 w-1/6"></div><div class="sk h-6 w-20 ml-auto"></div></div><div class="flex items-center gap-4"><div class="sk h-4 w-1/4"></div><div class="sk h-4 w-1/6"></div><div class="sk h-4 w-1/6"></div><div class="sk h-6 w-20 ml-auto"></div></div><div class="flex items-center gap-4"><div class="sk h-4 w-1/4"></div><div class="sk h-4 w-1/6"></div><div class="sk h-4 w-1/6"></div><div class="sk h-6 w-20 ml-auto"></div></div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
 
     <!-- AUTH SCREEN -->
     <div id="auth-screen" class="fixed inset-0 z-50 bg-bps-navy flex items-center justify-center p-4 overflow-y-auto">
@@ -207,8 +318,8 @@
                 </div>
             </div>
 
-            <div id="auth-form-login" class="p-6 space-y-4">
-                <button onclick="handleGoogleSignIn()" class="w-full py-3 bg-white hover:bg-slate-50 text-slate-700 font-bold rounded-xl text-sm transition shadow-md border border-slate-300 flex items-center justify-center gap-2.5">
+            <div id="auth-form-login" class="p-6 space-y-4 animate-fade-in">
+                <button id="google-signin-btn" onclick="handleGoogleSignIn()" class="w-full py-3 bg-white hover:bg-slate-50 text-slate-700 font-bold rounded-xl text-sm transition shadow-md border border-slate-300 flex items-center justify-center gap-2.5">
                     <svg class="w-5 h-5" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/></svg>
                     <span>Lanjutkan dengan Google</span>
                 </button>
@@ -233,7 +344,7 @@
                 </button>
             </div>
 
-            <div id="auth-form-register" class="p-6 space-y-3.5 hidden">
+            <div id="auth-form-register" class="p-6 space-y-3.5 hidden animate-fade-in">
                 <p class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2.5 leading-relaxed">
                     Pendaftaran ini untuk <strong>pegawai</strong> (bukan admin). Akun tersimpan langsung ke server/database.
                 </p>
@@ -435,8 +546,8 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+    <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 stagger-in">
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm lift flex items-center justify-between">
                             <div>
                                 <p class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase">Total Pegawai</p>
                                 <h3 id="kpi-total-employees" class="text-xl sm:text-2xl font-bold text-slate-800 mt-1">8</h3>
@@ -447,7 +558,7 @@
                             </div>
                         </div>
 
-                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm lift flex items-center justify-between">
                             <div>
                                 <p class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase">Rata-rata Beban</p>
                                 <h3 id="kpi-avg-workload" class="text-xl sm:text-2xl font-bold text-slate-800 mt-1">99.3%</h3>
@@ -458,7 +569,7 @@
                             </div>
                         </div>
 
-                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm lift flex items-center justify-between">
                             <div>
                                 <p class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase">Overload (>100%)</p>
                                 <h3 id="kpi-overload-count" class="text-xl sm:text-2xl font-bold text-red-600 mt-1">2</h3>
@@ -469,7 +580,7 @@
                             </div>
                         </div>
 
-                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm lift flex items-center justify-between">
                             <div>
                                 <p class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase">Optimal (50-100%)</p>
                                 <h3 id="kpi-optimal-count" class="text-xl sm:text-2xl font-bold text-emerald-600 mt-1">4</h3>
@@ -480,7 +591,7 @@
                             </div>
                         </div>
 
-                        <div class="col-span-2 sm:col-span-1 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+                        <div class="col-span-2 sm:col-span-1 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm lift flex items-center justify-between">
                             <div>
                                 <p class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase">Underload (&lt;50%)</p>
                                 <h3 id="kpi-underload-count" class="text-xl sm:text-2xl font-bold text-amber-600 mt-1">2</h3>
@@ -547,10 +658,11 @@
                         <div class="flex-1 flex flex-col sm:flex-row items-center gap-3 w-full">
                             <div class="relative w-full sm:w-72">
                                 <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
-                                <input type="text" id="search-activity" oninput="renderActivitiesTable()" placeholder="Cari kegiatan..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-bps-blue text-slate-700">
+                                <input type="text" id="search-activity" placeholder="Cari kegiatan atau nama pegawai..." class="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-bps-blue text-slate-700">
+                                <button type="button" id="search-activity-clear" aria-label="Hapus pencarian" class="hidden absolute right-2.5 top-2 w-6 h-6 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 text-xs"><i class="fa-solid fa-xmark"></i></button>
                             </div>
                             
-                            <select id="filter-activity-division" onchange="renderActivitiesTable()" class="w-full sm:w-52 py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-bps-blue text-slate-700">
+                            <select id="filter-activity-division" class="w-full sm:w-52 py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-bps-blue text-slate-700">
                                 <option value="ALL">Semua Tim Kerja</option>
                                 <option value="Subbagian Umum">Subbagian Umum</option>
                                 <option value="Tim Statistik Sosial">Statistik Sosial</option>
@@ -566,6 +678,8 @@
                             <span>+ Tambah Kegiatan ABK</span>
                         </button>
                     </div>
+
+                    <p id="activity-result-count" class="text-xs text-slate-500 px-1" aria-live="polite"></p>
 
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
                         <div class="overflow-x-auto">
@@ -594,10 +708,11 @@
                         <div class="flex-1 flex flex-col sm:flex-row items-center gap-3 w-full">
                             <div class="relative w-full sm:w-80">
                                 <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
-                                <input type="text" id="search-employee" oninput="renderEmployeeGrid()" placeholder="Cari nama pegawai atau jabatan..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-bps-blue text-slate-700">
+                                <input type="text" id="search-employee" placeholder="Cari nama, jabatan, tim, atau NIP..." class="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-bps-blue text-slate-700">
+                                <button type="button" id="search-employee-clear" aria-label="Hapus pencarian" class="hidden absolute right-2.5 top-2 w-6 h-6 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 text-xs"><i class="fa-solid fa-xmark"></i></button>
                             </div>
 
-                            <select id="filter-employee-status" onchange="renderEmployeeGrid()" class="w-full sm:w-48 py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-bps-blue text-slate-700">
+                            <select id="filter-employee-status" class="w-full sm:w-48 py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-bps-blue text-slate-700">
                                 <option value="ALL">Semua Kategori Status</option>
                                 <option value="OVERLOAD">Overload (>100%)</option>
                                 <option value="OPTIMAL">Optimal (50-100%)</option>
@@ -611,6 +726,7 @@
                         </button>
                     </div>
 
+                    <p id="employee-result-count" class="text-xs text-slate-500 px-1" aria-live="polite"></p>
                     <div id="employee-grid-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
                     </div>
                 </div>
@@ -638,15 +754,15 @@
                     <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm">
                         <h3 class="font-bold text-slate-800 text-sm sm:text-base mb-3">Ringkasan Analisis Beban Kerja Satker</h3>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600">
-                            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 lift">
                                 <span class="font-bold text-slate-800 block text-sm mb-1">Fungsi Terpadat</span>
                                 <p id="highest-section-info">Tim Statistik Produksi memiliki rata-rata beban tertinggi (122.4%). Disarankan untuk membagi tugas lapangan.</p>
                             </div>
-                            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 lift">
                                 <span class="font-bold text-slate-800 block text-sm mb-1">Fungsi Memiliki Longgar</span>
                                 <p id="lowest-section-info">Tim Nerwilis memiliki kapasitas longgar (74.0%). Dapat diperdayakan untuk membantu persiapan publikasi.</p>
                             </div>
-                            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                            <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 lift">
                                 <span class="font-bold text-slate-800 block text-sm mb-1">Rekomendasi Kebijakan</span>
                                 <p id="recommendation-info">Lakukan optimalisasi penugasan lintas fungsi (Cross-Functional Task Allocation) menjelang pencacahan Susenas & Sakernas.</p>
                             </div>
