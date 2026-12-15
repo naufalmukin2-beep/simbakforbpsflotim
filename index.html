@@ -49,18 +49,101 @@
             to { opacity: 1; transform: translateY(0); }
         }
         
-        /* Dark Mode Overrides */
-        html.dark body { background-color: #0f172a; color: #f8fafc; }
-        html.dark main { background-color: #0f172a; }
-        html.dark header { background-color: #1e293b; border-color: #334155; color: #ffffff; }
-        html.dark .bg-white { background-color: #1e293b !important; color: #f8fafc !important; border-color: #334155 !important; }
-        html.dark .bg-slate-50 { background-color: #0f172a !important; color: #f8fafc !important; }
-        html.dark .bg-slate-100 { background-color: #334155 !important; color: #f8fafc !important; }
-        html.dark .text-slate-800 { color: #f8fafc !important; }
-        html.dark .text-slate-700 { color: #e2e8f0 !important; }
-        html.dark .text-slate-600 { color: #cbd5e1 !important; }
-        html.dark .border-slate-200, html.dark .border-slate-100 { border-color: #334155 !important; }
-        html.dark input, html.dark select { background-color: #0f172a !important; color: #ffffff !important; border-color: #475569 !important; }
+        /* ============================================================
+           DARK MODE -- tema sendiri (bukan inversi warna).
+           Palet abu-biru netral berlapis, terinspirasi WhatsApp:
+           makin "tinggi" sebuah elemen, makin terang permukaannya.
+           ============================================================ */
+        html.dark {
+            color-scheme: dark; /* scrollbar, date picker, dropdown native ikut gelap */
+            --d-bg: #0e171f;        /* latar halaman */
+            --d-surface: #16222d;   /* kartu, modal, header */
+            --d-surface-2: #1b2a37; /* inset: input, thead, kotak kecil */
+            --d-surface-3: #223443; /* hover, tombol sekunder */
+            --d-surface-4: #2b4052; /* track progress, hover kuat */
+            --d-border: #2a3d4d;
+            --d-border-strong: #35495a;
+            --d-text: #e8eef3;
+            --d-text-2: #d5e0e8;
+            --d-text-3: #b4c4d0;
+            --d-muted: #9db0bf;
+            --d-faint: #8aa0b1;
+            --d-link: #5aaaff;
+        }
+        html.dark body { background-color: var(--d-bg); color: var(--d-text); }
+        html.dark main { background-color: var(--d-bg); }
+        html.dark header { background-color: var(--d-surface); border-color: var(--d-border); color: var(--d-text); }
+
+        /* --- Permukaan --- */
+        html.dark .bg-white { background-color: var(--d-surface); border-color: var(--d-border); }
+        html.dark .bg-slate-50,
+        html.dark .bg-slate-50\/50 { background-color: var(--d-surface-2); }
+        html.dark .bg-slate-100,
+        html.dark .bg-slate-100\/70 { background-color: var(--d-surface-3); }
+        html.dark .bg-slate-200 { background-color: var(--d-surface-4); }
+        html.dark .bg-slate-300 { background-color: #3a5164; }
+        html.dark .bg-bps-light { background-color: rgba(59, 130, 246, 0.16); }
+
+        /* --- Hover (inilah yang tadinya jadi putih) --- */
+        html.dark .hover\:bg-slate-50:hover,
+        html.dark .hover\:bg-slate-100:hover { background-color: var(--d-surface-3); }
+        html.dark .hover\:bg-slate-200:hover { background-color: var(--d-surface-4); }
+        html.dark .hover\:bg-slate-300:hover { background-color: #3a5164; }
+
+        /* --- Teks --- */
+        html.dark .text-slate-900,
+        html.dark .text-slate-800,
+        html.dark .text-bps-navy { color: var(--d-text); }
+        html.dark .text-slate-700 { color: var(--d-text-2); }
+        html.dark .text-slate-600,
+        html.dark .hover\:text-slate-600:hover { color: var(--d-text-3); }
+        html.dark .text-slate-500 { color: var(--d-muted); }
+        html.dark .text-slate-400 { color: var(--d-faint); }
+        html.dark .text-bps-blue,
+        html.dark .hover\:text-bps-blue:hover,
+        html.dark .group:hover .group-hover\:text-bps-blue { color: var(--d-link); }
+        html.dark ::placeholder { color: #6e8596 !important; opacity: 1; }
+
+        /* --- Garis / border --- */
+        html.dark .border-slate-100,
+        html.dark .border-slate-200,
+        html.dark .border-slate-200\/80 { border-color: var(--d-border); }
+        html.dark .border-slate-300 { border-color: var(--d-border-strong); }
+        html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--d-border); }
+
+        /* --- Badge & kotak berwarna: tint transparan + teks terang --- */
+        html.dark .bg-emerald-50, html.dark .bg-emerald-100, html.dark .bg-teal-50 { background-color: rgba(16, 185, 129, 0.16); }
+        html.dark .bg-red-50,     html.dark .bg-red-100     { background-color: rgba(239, 68, 68, 0.16); }
+        html.dark .bg-amber-50,   html.dark .bg-amber-100   { background-color: rgba(245, 158, 11, 0.16); }
+        html.dark .bg-blue-50,    html.dark .bg-blue-100    { background-color: rgba(59, 130, 246, 0.16); }
+        html.dark .text-emerald-400, html.dark .text-emerald-500, html.dark .text-emerald-600,
+        html.dark .text-emerald-700, html.dark .text-emerald-800 { color: #6ee7b7; }
+        html.dark .text-red-500 { color: #f87171; }
+        html.dark .text-red-600, html.dark .text-red-700, html.dark .text-red-800 { color: #fca5a5; }
+        html.dark .text-amber-500, html.dark .text-amber-600,
+        html.dark .text-amber-700, html.dark .text-amber-800 { color: #fcd34d; }
+        html.dark .text-blue-800, html.dark .text-blue-900 { color: #93c5fd; }
+        html.dark .hover\:text-red-600:hover { color: #fca5a5; }
+        html.dark .border-emerald-200 { border-color: rgba(16, 185, 129, 0.4); }
+        html.dark .border-red-200     { border-color: rgba(239, 68, 68, 0.4); }
+        html.dark .border-amber-200   { border-color: rgba(245, 158, 11, 0.4); }
+        html.dark .border-blue-100, html.dark .border-blue-200 { border-color: rgba(59, 130, 246, 0.4); }
+
+        /* --- Form --- */
+        html.dark input, html.dark select, html.dark textarea {
+            background-color: var(--d-surface-2);
+            color: var(--d-text);
+            border-color: var(--d-border-strong);
+        }
+        html.dark input:disabled, html.dark select:disabled, html.dark textarea:disabled {
+            background-color: var(--d-surface); color: var(--d-muted); opacity: 0.85; cursor: not-allowed;
+        }
+        html.dark option { background-color: var(--d-surface); color: var(--d-text); }
+
+        /* --- Scrollbar --- */
+        html.dark ::-webkit-scrollbar-track { background: var(--d-bg); }
+        html.dark ::-webkit-scrollbar-thumb { background: var(--d-surface-4); }
+        html.dark ::-webkit-scrollbar-thumb:hover { background: #3a5164; }
 
         .site-footer {
             background-color: #111625;

@@ -469,11 +469,12 @@ function handleThemeToggle(isDark) {
     themeLabel.innerText = 'Light Mode'
     localStorage.setItem('theme', 'light')
   }
+  if (currentUser) renderCharts() // warna chart ikut tema
 }
 
 function initTheme() {
   const savedTheme = localStorage.getItem('theme')
-  const isDark = savedTheme === 'dark'
+  const isDark = savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
   document.getElementById('theme-toggle-switch').checked = isDark
   handleThemeToggle(isDark)
 }
@@ -833,7 +834,18 @@ function renderEmployeeGrid() {
   })
 }
 
+// Warna chart mengikuti tema (Chart.js tidak otomatis ikut CSS).
+function getChartTheme() {
+  const dark = document.documentElement.classList.contains('dark')
+  return dark
+    ? { text: '#9db0bf', grid: 'rgba(255,255,255,0.08)', surface: '#16222d', standardBar: '#3d5468', pointBg: '#5aaaff', radarFill: 'rgba(90,170,255,0.25)', radarLine: '#5aaaff' }
+    : { text: '#64748b', grid: 'rgba(0,0,0,0.08)', surface: '#ffffff', standardBar: '#E2E8F0', pointBg: '#002B49', radarFill: 'rgba(0,123,255,0.2)', radarLine: '#007BFF' }
+}
+
 function renderCharts() {
+  const ct = getChartTheme()
+  Chart.defaults.color = ct.text
+  Chart.defaults.borderColor = ct.grid
   const divisions = ["Subbagian Umum", "Tim Statistik Sosial", "Tim Statistik Produksi", "Tim Statistik Distribusi", "Tim Nerwilis", "Tim IPDS"]
   const divAvgData = divisions.map(div => {
     const divEmps = employees.filter(e => e.division === div)
@@ -850,7 +862,7 @@ function renderCharts() {
         labels: divisions.map(d => d.replace('Tim ', '')),
         datasets: [{ data: divAvgData, backgroundColor: divAvgData.map(v => v > 100 ? '#E63946' : (v >= 50 ? '#00A896' : '#FFB703')), borderRadius: 8 }]
       },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, suggestedMax: 100 } } }
     })
   }
 
@@ -865,7 +877,7 @@ function renderCharts() {
     if (chartStatusInstance) chartStatusInstance.destroy()
     chartStatusInstance = new Chart(ctxStatus, {
       type: 'doughnut',
-      data: { labels: ['Overload', 'Optimal', 'Underload'], datasets: [{ data: [overload, optimal, underload], backgroundColor: ['#E63946', '#00A896', '#FFB703'] }] },
+      data: { labels: ['Overload', 'Optimal', 'Underload'], datasets: [{ data: [overload, optimal, underload], backgroundColor: ['#E63946', '#00A896', '#FFB703'], borderColor: ct.surface, borderWidth: 2 }] },
       options: { responsive: true, maintainAspectRatio: false }
     })
   }
@@ -879,10 +891,10 @@ function renderCharts() {
         labels: employees.map(e => e.name.split(',')[0]),
         datasets: [
           { label: 'Jam Terisi', data: employees.map(e => getEmployeeTotalHours(e.id)), backgroundColor: '#007BFF', borderRadius: 6 },
-          { label: 'Standar Jam (125h)', data: employees.map(() => STANDARD_EFF_HOURS), backgroundColor: '#E2E8F0', borderRadius: 6 }
+          { label: 'Standar Jam (125h)', data: employees.map(() => STANDARD_EFF_HOURS), backgroundColor: ct.standardBar, borderRadius: 6 }
         ]
       },
-      options: { responsive: true, maintainAspectRatio: false }
+      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, suggestedMax: STANDARD_EFF_HOURS } } }
     })
   }
 
@@ -893,9 +905,9 @@ function renderCharts() {
       type: 'radar',
       data: {
         labels: divisions.map(d => d.replace('Tim ', '')),
-        datasets: [{ label: 'Intensitas Workload (%)', data: divAvgData, backgroundColor: 'rgba(0, 123, 255, 0.2)', borderColor: '#007BFF', pointBackgroundColor: '#002B49' }]
+        datasets: [{ label: 'Intensitas Workload (%)', data: divAvgData, backgroundColor: ct.radarFill, borderColor: ct.radarLine, pointBackgroundColor: ct.pointBg }]
       },
-      options: { responsive: true, maintainAspectRatio: false }
+      options: { responsive: true, maintainAspectRatio: false, scales: { r: { beginAtZero: true, suggestedMax: 100, ticks: { backdropColor: 'transparent' } } } }
     })
   }
 
