@@ -2,7 +2,7 @@
 <html lang="id" class="h-full bg-slate-50">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>SIMBAK | BPS Kabupaten Flores Timur</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -146,6 +146,133 @@
         html.dark ::-webkit-scrollbar-thumb:hover { background: #3a5164; }
 
         /* ============================================================
+           LAYOUT RESPONSIF
+           Mode navigasi mengikuti LEBAR LAYAR (3 mode):
+             HP      < 640px        : bar bawah (icon + nama menu)
+             Tablet  640 - 1023px   : rail kecil di kiri (nama menu hanya di yang aktif)
+             Laptop  >= 1024px      : sidebar penuh (tidak berubah)
+           Susunan ISI halaman mengikuti LEBAR AREA KONTEN (container query),
+           bukan lebar layar -- jadi tetap pas di ukuran layar apa pun,
+           termasuk yang jatuh di antara dua breakpoint.
+           ============================================================ */
+        #page-content { container-type: inline-size; container-name: page; }
+        #main-scroll { min-height: 100vh; }
+        @supports (height: 100dvh) { #main-scroll { min-height: 100dvh; } }
+
+        .kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .kpi-grid > :nth-child(5) { grid-column: span 2; }
+        .chart-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+        .auto-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+        .auto-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+        .sum-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+        .bar-row { display: flex; flex-direction: column; align-items: stretch; }
+        .bar-row > * { min-width: 0; }
+        @container page (min-width: 560px) {
+            .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+            .kpi-grid > * { grid-column: span 2; }
+            .kpi-grid > :nth-child(n+4) { grid-column: span 3; }
+            .sum-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        @container page (min-width: 700px) {
+            .chart-row { grid-template-columns: 2fr 1fr; }
+            .bar-row { flex-direction: row; align-items: center; }
+        }
+        @container page (min-width: 960px) {
+            .kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+            .kpi-grid > *, .kpi-grid > :nth-child(n+4) { grid-column: span 1; }
+        }
+
+        /* Tabel -> kartu bila area konten sempit (HP, tablet kecil) */
+        @container page (max-width: 719px) {
+            .rtable { min-width: 0 !important; }
+            .rtable thead { display: none; }
+            .rtable, .rtable tbody { display: block; width: 100%; }
+            .rtable tr { display: block; padding: 14px 16px; }
+            .rtable td { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0 !important; text-align: right !important; border: 0 !important; }
+            .rtable td::before { content: attr(data-label); flex: 0 0 auto; font-size: 11px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .03em; text-align: left; }
+            .rtable td:not([data-label])::before { display: none; }
+            .rtable td:not([data-label]) { justify-content: center; }
+            .rtable td[data-primary] { display: block; text-align: left !important; padding: 0 0 8px !important; font-size: 15px; }
+        }
+        @media (max-width: 639.98px) {
+            #modal-employee-detail .rtable { min-width: 0 !important; }
+            #modal-employee-detail .rtable thead { display: none; }
+            #modal-employee-detail .rtable, #modal-employee-detail .rtable tbody { display: block; width: 100%; }
+            #modal-employee-detail .rtable tr { display: block; padding: 14px 16px; }
+            #modal-employee-detail .rtable td { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 5px 0 !important; text-align: right !important; border: 0 !important; }
+            #modal-employee-detail .rtable td::before { content: attr(data-label); flex: 0 0 auto; font-size: 11px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .03em; text-align: left; }
+            #modal-employee-detail .rtable td:not([data-label])::before { display: none; }
+            #modal-employee-detail .rtable td:not([data-label]) { justify-content: center; }
+            #modal-employee-detail .rtable td[data-primary] { display: block; text-align: left !important; padding: 0 0 8px !important; font-size: 15px; }
+        }
+
+        /* ----- Bar navigasi bawah (HP) ----- */
+        .bnav { display: none; }
+        @media (max-width: 639.98px) {
+            #sidebar { display: none !important; }
+            #main-scroll { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+            #toast { left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); }
+            .backdrop-blur-sm { -webkit-backdrop-filter: none; backdrop-filter: none; } /* blur berat di HP, bikin lag */
+            .bnav {
+                position: fixed; z-index: 45; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom));
+                height: 66px; padding: 0 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+                border-radius: 24px; background: rgba(255, 255, 255, .92); border: 1px solid rgba(15, 23, 42, .06);
+                -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+                box-shadow: 0 12px 32px -10px rgba(0, 43, 73, .35), 0 2px 8px rgba(0, 43, 73, .08);
+            }
+            html.dark .bnav { background: rgba(22, 34, 45, .92); border-color: var(--d-border); box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .7); }
+        }
+        .bnav-item {
+            position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+            gap: 2px; padding: 0 0 9px; background: none; border: 0; color: #64748b; -webkit-tap-highlight-color: transparent;
+        }
+        .bnav-ico {
+            width: 44px; height: 44px; display: grid; place-items: center; font-size: 18px; border-radius: 50%;
+            transition: transform .55s cubic-bezier(.34, 1.8, .5, 1), background-color .3s ease, color .3s ease, box-shadow .3s ease;
+        }
+        .bnav-lbl { font-size: 10px; font-weight: 600; line-height: 1.1; letter-spacing: .01em; transition: color .25s ease, transform .5s cubic-bezier(.34, 1.8, .5, 1); }
+        .bnav-item:not(.is-active):active .bnav-ico { transform: scale(.88); }
+        .bnav-item.is-active { color: #007BFF; }
+        .bnav-item.is-active .bnav-ico {
+            transform: translateY(-17px); color: #fff; background: linear-gradient(135deg, #3d97ff, #007BFF);
+            box-shadow: 0 10px 18px -6px rgba(0, 123, 255, .7), 0 0 0 5px rgba(255, 255, 255, .92);
+        }
+        .bnav-item.is-active .bnav-lbl { transform: translateY(-1px); font-weight: 700; }
+        html.dark .bnav-item { color: var(--d-muted); }
+        html.dark .bnav-item.is-active { color: var(--d-link); }
+        html.dark .bnav-item.is-active .bnav-ico { box-shadow: 0 10px 18px -6px rgba(0, 123, 255, .6), 0 0 0 5px rgba(22, 34, 45, .92); }
+
+        /* ----- Rail navigasi (tablet) ----- */
+        @media (min-width: 640px) and (max-width: 1023.98px) {
+            #sidebar { overflow-y: auto; }
+            #sidebar .side-brand { justify-content: center; padding: 18px 0; }
+            #sidebar .side-brand-text { display: none; }
+            #sidebar nav { margin-top: 0; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; }
+            #sidebar .nav-btn {
+                flex-direction: column; justify-content: center; gap: 5px; height: 48px; padding: 0; border-radius: 16px; overflow: hidden;
+                transition: height .4s cubic-bezier(.34, 1.5, .5, 1), background-color .25s ease, color .25s ease;
+            }
+            #sidebar .nav-btn > * + * { margin: 0; }
+            #sidebar .nav-btn i { width: auto; font-size: 19px; }
+            #sidebar .nav-btn .nav-text { display: none; font-size: 10px; line-height: 1; font-weight: 700; letter-spacing: .01em; }
+            #sidebar .nav-btn.nav-active { height: 68px; }
+            #sidebar .nav-btn.nav-active .nav-text { display: block; animation: skIn .3s ease both; }
+            #sidebar .side-user { padding: 14px 0; justify-content: center; }
+            #sidebar .side-user-text, #sidebar .side-user-actions { display: none; }
+        }
+        /* HP dimiringkan: tinggi layar sempit, rail dipadatkan */
+        @media (min-width: 640px) and (max-width: 1023.98px) and (max-height: 520px) {
+            #sidebar .side-brand { display: none; }
+            #sidebar nav { padding-top: 8px; gap: 6px; }
+            #sidebar .nav-btn { height: 42px; }
+            #sidebar .nav-btn.nav-active { height: 58px; }
+            #sidebar .side-user { padding: 8px 0; }
+        }
+
+        /* hover "angkat" hanya di perangkat yang punya mouse (di layar sentuh hover suka nyangkut) */
+        @media (hover: none) { .lift:hover { transform: none; box-shadow: none; } }
+
+        /* ============================================================
            ANIMASI HALUS & SKELETON
            ============================================================ */
         @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -262,18 +389,21 @@
     <div id="app-skeleton" role="status" aria-live="polite">
         <span class="sr-only">Memuat SIMBAK...</span>
         <div class="flex h-full">
-            <aside class="hidden md:flex w-64 shrink-0 bg-bps-navy flex-col p-5">
+            <aside class="hidden sm:flex w-[84px] lg:w-64 shrink-0 bg-bps-navy flex-col p-3 lg:p-5 items-center lg:items-stretch">
                 <div class="flex items-center gap-3 pb-6 border-b border-white/10">
                     <div class="sk-navy w-11 h-11"></div>
-                    <div class="flex-1 space-y-2"><div class="sk-navy h-3.5 w-20"></div><div class="sk-navy h-2.5 w-28"></div></div>
+                    <div class="flex-1 space-y-2 hidden lg:block"><div class="sk-navy h-3.5 w-20"></div><div class="sk-navy h-2.5 w-28"></div></div>
                 </div>
-                <div class="space-y-3 mt-6"><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div></div>
+                <div class="space-y-3 mt-6 w-full"><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div><div class="sk-navy h-11 w-full"></div></div>
                 <div class="mt-auto flex items-center gap-3 pt-5 border-t border-white/10">
                     <div class="sk-navy w-10 h-10 !rounded-full"></div>
-                    <div class="flex-1 space-y-2"><div class="sk-navy h-3 w-24"></div><div class="sk-navy h-2.5 w-16"></div></div>
+                    <div class="flex-1 space-y-2 hidden lg:block"><div class="sk-navy h-3 w-24"></div><div class="sk-navy h-2.5 w-16"></div></div>
                 </div>
             </aside>
             <div class="flex-1 min-w-0 flex flex-col">
+                <div class="sm:hidden fixed left-3 right-3 sk-card h-[66px] flex items-center justify-around px-2" style="bottom:calc(10px + env(safe-area-inset-bottom))">
+                    <div class="sk w-10 h-10 !rounded-full"></div><div class="sk w-10 h-10 !rounded-full"></div><div class="sk w-10 h-10 !rounded-full"></div><div class="sk w-10 h-10 !rounded-full"></div>
+                </div>
                 <div class="sk-bar h-16 shrink-0 flex items-center justify-between px-4 sm:px-8">
                     <div class="flex items-center gap-3"><div class="sk h-7 w-24"></div><div class="sk h-6 w-48 sm:w-64"></div></div>
                     <div class="hidden sm:flex items-center gap-3"><div class="sk h-9 w-44"></div><div class="sk h-9 w-32"></div></div>
@@ -440,14 +570,12 @@
     </div>
 
     <!-- MAIN APP -->
-    <div id="main-app" class="h-full flex flex-col md:flex-row hidden relative">
-
-        <div id="sidebar-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-900/60 z-30 hidden md:hidden transition-opacity"></div>
+    <div id="main-app" class="h-full flex flex-row hidden relative">
 
         <!-- Sidebar -->
-        <aside id="sidebar" class="fixed inset-y-0 left-0 w-64 bg-bps-navy text-white flex-shrink-0 flex flex-col justify-between shadow-2xl z-40 transform -translate-x-full transition-transform duration-300 ease-in-out md:translate-x-0 md:static md:z-auto">
+        <aside id="sidebar" class="hidden sm:flex w-[84px] lg:w-64 bg-bps-navy text-white flex-shrink-0 flex-col justify-between shadow-2xl z-40">
             <div>
-                <div class="p-5 border-b border-slate-700/60 flex items-center justify-between">
+                <div class="side-brand p-5 border-b border-slate-700/60 flex items-center justify-between">
                     <div class="flex items-center space-x-3">
                         <div class="w-10 h-10 bg-white rounded-xl p-1.5 shadow flex items-center justify-center">
                             <svg class="w-full h-full text-bps-navy" viewBox="0 0 100 100" fill="currentColor">
@@ -457,49 +585,46 @@
                                 <circle cx="50" cy="78" r="7" fill="#00A896"/>
                             </svg>
                         </div>
-                        <div>
+                        <div class="side-brand-text">
                             <h1 class="font-extrabold text-lg leading-tight tracking-wide text-white">SIMBAK</h1>
                             <p class="text-[11px] text-slate-300 font-medium">BPS Kab. Flores Timur</p>
                         </div>
                     </div>
-                    <button onclick="toggleSidebar()" class="md:hidden text-slate-400 hover:text-white p-1">
-                        <i class="fa-solid fa-xmark text-xl"></i>
-                    </button>
                 </div>
 
                 <nav class="mt-4 px-3 space-y-1">
-                    <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition bg-bps-blue text-white shadow">
+                    <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn nav-active w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition bg-bps-blue text-white shadow" title="Dashboard Utama" aria-label="Dashboard Utama">
                         <i class="fa-solid fa-chart-pie w-5 text-center"></i>
-                        <span>Dashboard Utama</span>
+                        <span class="nav-text">Dashboard Utama</span>
                     </button>
-                    <button onclick="switchTab('activities')" id="nav-activities" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition">
+                    <button onclick="switchTab('activities')" id="nav-activities" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition" title="Analisis Kegiatan (ABK)" aria-label="Analisis Kegiatan (ABK)">
                         <i class="fa-solid fa-list-check w-5 text-center"></i>
-                        <span>Analisis Kegiatan (ABK)</span>
+                        <span class="nav-text">Analisis Kegiatan (ABK)</span>
                     </button>
-                    <button onclick="switchTab('employees')" id="nav-employees" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition">
+                    <button onclick="switchTab('employees')" id="nav-employees" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition" title="Direktori Pegawai" aria-label="Direktori Pegawai">
                         <i class="fa-solid fa-users w-5 text-center"></i>
-                        <span>Direktori Pegawai</span>
+                        <span class="nav-text">Direktori Pegawai</span>
                     </button>
-                    <button onclick="switchTab('analytics')" id="nav-analytics" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition">
+                    <button onclick="switchTab('analytics')" id="nav-analytics" class="nav-btn w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition" title="Visual Analytics" aria-label="Visual Analytics">
                         <i class="fa-solid fa-chart-column w-5 text-center"></i>
-                        <span>Visual Analytics</span>
+                        <span class="nav-text">Visual Analytics</span>
                     </button>
                 </nav>
             </div>
 
             <!-- Profile Sidebar Menu Clickable -->
-            <div onclick="openModalProfile()" class="p-4 border-t border-slate-700/60 bg-bps-dark/40 flex items-center justify-between cursor-pointer hover:bg-slate-800/80 transition group">
+            <div onclick="openModalProfile()" class="side-user p-4 border-t border-slate-700/60 bg-bps-dark/40 flex items-center justify-between cursor-pointer hover:bg-slate-800/80 transition group">
                 <div class="flex items-center space-x-3 overflow-hidden">
                     <div id="user-avatar-badge" class="w-10 h-10 rounded-full bg-bps-accent text-slate-900 font-bold flex items-center justify-center text-xs shadow flex-shrink-0 overflow-hidden relative">
                         <img id="user-avatar-img" src="" class="w-full h-full object-cover hidden">
                         <span id="user-avatar-text">FT</span>
                     </div>
-                    <div class="overflow-hidden">
+                    <div class="side-user-text overflow-hidden">
                         <p id="user-name-badge" class="text-xs font-semibold text-white truncate group-hover:text-bps-blue transition">Administrator BPS</p>
                         <p id="user-role-badge" class="text-[10px] text-slate-400 truncate">Kode Satker: 5309</p>
                     </div>
                 </div>
-                <div class="flex items-center space-x-1">
+                <div class="side-user-actions flex items-center space-x-1">
                     <button onclick="event.stopPropagation(); openModalProfile()" title="Edit Profil & Pengaturan" class="text-slate-400 hover:text-white p-1.5 transition">
                         <i class="fa-solid fa-gear text-sm"></i>
                     </button>
@@ -511,14 +636,11 @@
         </aside>
 
         <!-- Main Content -->
-        <main class="flex-1 flex flex-col min-h-screen bg-slate-50 overflow-y-auto">
+        <main id="main-scroll" class="flex-1 min-w-0 flex flex-col bg-slate-50 overflow-y-auto">
             <header class="bg-white border-b border-slate-200 px-4 md:px-6 py-3.5 flex items-center justify-between sticky top-0 z-10 shadow-sm">
                 <div class="flex items-center space-x-3">
-                    <button onclick="toggleSidebar()" class="md:hidden p-2 text-slate-600 hover:bg-slate-100 rounded-lg focus:outline-none">
-                        <i id="sidebar-toggle-icon" class="fa-solid fa-bars text-xl"></i>
-                    </button>
                     <span class="hidden sm:inline-block text-xs font-semibold uppercase px-2.5 py-1 bg-blue-50 text-bps-blue rounded-md border border-blue-100">Satker 5309</span>
-                    <h2 id="page-title" class="text-base sm:text-xl font-bold text-slate-800 truncate">Dashboard Beban Kerja</h2>
+                    <h2 id="page-title" class="text-base sm:text-xl font-bold text-slate-800 truncate"><span id="page-title-dyn" class="lg:hidden">Dashboard Beban Kerja</span><span class="hidden lg:inline">Dashboard Beban Kerja</span></h2>
                 </div>
                 
                 <div class="flex items-center space-x-2 sm:space-x-4">
@@ -531,10 +653,16 @@
                         <i class="fa-solid fa-file-excel"></i>
                         <span class="hidden sm:inline">Export Report</span>
                     </button>
+
+                    <!-- Akun (HP): sidebar tidak ada, jadi akses profil lewat foto -->
+                    <button type="button" onclick="openModalProfile()" aria-label="Profil & Pengaturan" class="sm:hidden w-9 h-9 rounded-full bg-bps-accent text-slate-900 font-bold text-xs flex items-center justify-center overflow-hidden shadow ring-2 ring-white/70">
+                        <img id="header-avatar-img" src="" alt="" class="w-full h-full object-cover hidden">
+                        <span id="header-avatar-text">FT</span>
+                    </button>
                 </div>
             </header>
 
-            <div class="p-4 sm:p-6 space-y-6 flex-1">
+            <div id="page-content" class="p-4 sm:p-6 space-y-6 flex-1 w-full max-w-[1440px] mx-auto">
 
                 <!-- TAB 1: DASHBOARD UTAMA -->
                 <div id="tab-content-dashboard" class="tab-page space-y-6 animate-fade-in">
@@ -546,7 +674,7 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4 stagger-in">
+    <div class="kpi-grid gap-3 sm:gap-4 stagger-in">
                         <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm lift flex items-center justify-between">
                             <div>
                                 <p class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase">Total Pegawai</p>
@@ -591,7 +719,7 @@
                             </div>
                         </div>
 
-                        <div class="col-span-2 sm:col-span-1 bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm lift flex items-center justify-between">
+                        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm lift flex items-center justify-between">
                             <div>
                                 <p class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase">Underload (&lt;50%)</p>
                                 <h3 id="kpi-underload-count" class="text-xl sm:text-2xl font-bold text-amber-600 mt-1">2</h3>
@@ -603,7 +731,7 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="chart-row gap-6">
                         <div class="lg:col-span-2 bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col justify-between">
                             <div class="mb-4">
                                 <h3 class="font-bold text-slate-800 text-sm sm:text-base">Rata-rata Beban Kerja per Fungsi/Tim</h3>
@@ -634,7 +762,7 @@
                             <button onclick="switchTab('activities')" class="text-xs text-bps-blue font-semibold">Atur Kegiatan <i class="fa-solid fa-arrow-right ml-1"></i></button>
                         </div>
                         <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse min-w-[600px]">
+                            <table class="rtable w-full text-left border-collapse min-w-[600px]">
                                 <thead>
                                     <tr class="bg-slate-100/70 text-slate-600 text-xs font-bold uppercase border-b border-slate-200">
                                         <th class="py-3.5 px-4 sm:px-6">Nama Pegawai / NIP</th>
@@ -654,7 +782,7 @@
 
                 <!-- TAB 2: ANALISIS KEGIATAN (ABK) -->
                 <div id="tab-content-activities" class="tab-page hidden space-y-6 animate-fade-in">
-                    <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+                    <div class="bar-row bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm justify-between gap-4">
                         <div class="flex-1 flex flex-col sm:flex-row items-center gap-3 w-full">
                             <div class="relative w-full sm:w-72">
                                 <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
@@ -683,7 +811,7 @@
 
                     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
                         <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse min-w-[700px]">
+                            <table class="rtable w-full text-left border-collapse min-w-[700px]">
                                 <thead>
                                     <tr class="bg-slate-100/70 text-slate-600 text-xs font-bold uppercase border-b border-slate-200">
                                         <th class="py-3.5 px-4 sm:px-6">Nama Kegiatan ABK</th>
@@ -704,7 +832,7 @@
 
                 <!-- TAB 3: DIREKTORI PEGAWAI -->
                 <div id="tab-content-employees" class="tab-page hidden space-y-6 animate-fade-in">
-                    <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+                    <div class="bar-row bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm justify-between gap-4">
                         <div class="flex-1 flex flex-col sm:flex-row items-center gap-3 w-full">
                             <div class="relative w-full sm:w-80">
                                 <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
@@ -720,20 +848,20 @@
                             </select>
                         </div>
 
-                        <button onclick="openModalAddEmployee()" class="admin-only hidden w-full md:w-auto bg-bps-blue hover:bg-blue-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center space-x-2 transition shadow-sm">
+                        <button onclick="openModalAddEmployee()" class="admin-only hidden w-full sm:w-auto bg-bps-blue hover:bg-blue-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center space-x-2 transition shadow-sm">
                             <i class="fa-solid fa-user-plus"></i>
                             <span>+ Tambah Pegawai</span>
                         </button>
                     </div>
 
                     <p id="employee-result-count" class="text-xs text-slate-500 px-1" aria-live="polite"></p>
-                    <div id="employee-grid-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                    <div id="employee-grid-container" class="auto-grid gap-4 sm:gap-6">
                     </div>
                 </div>
 
                 <!-- TAB 4: VISUAL ANALYTICS -->
                 <div id="tab-content-analytics" class="tab-page hidden space-y-6 animate-fade-in">
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="auto-grid-2 gap-6">
                         <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm">
                             <h3 class="font-bold text-slate-800 text-sm sm:text-base mb-1">Perbandingan Jam Kerja Efektif Terisi vs Standar</h3>
                             <p class="text-xs text-slate-500 mb-4">Standar Jam Kerja Efektif Bulanan = 125 Jam per Pegawai</p>
@@ -753,7 +881,7 @@
 
                     <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm">
                         <h3 class="font-bold text-slate-800 text-sm sm:text-base mb-3">Ringkasan Analisis Beban Kerja Satker</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600">
+                        <div class="sum-grid gap-4 text-xs text-slate-600">
                             <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 lift">
                                 <span class="font-bold text-slate-800 block text-sm mb-1">Fungsi Terpadat</span>
                                 <p id="highest-section-info">Tim Statistik Produksi memiliki rata-rata beban tertinggi (122.4%). Disarankan untuk membagi tugas lapangan.</p>
@@ -838,6 +966,22 @@
               </div>
             </footer>
         </main>
+
+        <!-- Navigasi bawah (HP) -->
+        <nav id="bottom-nav" class="bnav" aria-label="Navigasi utama">
+            <button type="button" id="bnav-dashboard" data-tab="dashboard" onclick="switchTab('dashboard')" class="bnav-item is-active" aria-current="page">
+                <span class="bnav-ico"><i class="fa-solid fa-chart-pie"></i></span><span class="bnav-lbl">Dashboard</span>
+            </button>
+            <button type="button" id="bnav-activities" data-tab="activities" onclick="switchTab('activities')" class="bnav-item">
+                <span class="bnav-ico"><i class="fa-solid fa-list-check"></i></span><span class="bnav-lbl">Kegiatan</span>
+            </button>
+            <button type="button" id="bnav-employees" data-tab="employees" onclick="switchTab('employees')" class="bnav-item">
+                <span class="bnav-ico"><i class="fa-solid fa-users"></i></span><span class="bnav-lbl">Pegawai</span>
+            </button>
+            <button type="button" id="bnav-analytics" data-tab="analytics" onclick="switchTab('analytics')" class="bnav-item">
+                <span class="bnav-ico"><i class="fa-solid fa-chart-column"></i></span><span class="bnav-lbl">Analitik</span>
+            </button>
+        </nav>
     </div>
 
     <!-- MODAL: EDIT PROFIL & PENGATURAN -->
@@ -891,6 +1035,7 @@
                 </div>
 
                 <div class="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="handleLogout()" class="lg:hidden mr-auto px-3 py-2 text-red-600 hover:bg-red-50 rounded-xl text-xs font-semibold transition flex items-center gap-1.5"><i class="fa-solid fa-right-from-bracket"></i>Keluar</button>
                     <button type="button" onclick="closeModalProfile()" class="px-4 py-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl text-xs font-semibold transition">Batal</button>
                     <button type="submit" class="px-5 py-2 bg-bps-blue hover:bg-blue-600 text-white rounded-xl text-xs font-semibold transition shadow-sm">Simpan Perubahan</button>
                 </div>
@@ -1064,7 +1209,7 @@
                     <h4 class="font-bold text-sm text-slate-800 mb-3">Daftar Rincian Kegiatan (ABK) Pegawai:</h4>
                     <div class="border border-slate-200 rounded-2xl overflow-hidden">
                         <div class="overflow-x-auto">
-                            <table class="w-full text-left text-xs min-w-[500px]">
+                            <table class="rtable w-full text-left text-xs min-w-[500px]">
                                 <thead class="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
                                     <tr>
                                         <th class="p-3">Nama Kegiatan ABK</th>

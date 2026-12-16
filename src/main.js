@@ -570,19 +570,6 @@ async function handleRegisterSubmit() {
 // ---------------------------------------------------------------
 // UI HELPERS
 // ---------------------------------------------------------------
-function toggleSidebar() {
-  const sidebar = document.getElementById('sidebar')
-  const overlay = document.getElementById('sidebar-overlay')
-  const isHidden = sidebar.classList.contains('-translate-x-full')
-  if (isHidden) {
-    sidebar.classList.remove('-translate-x-full')
-    overlay.classList.remove('hidden')
-  } else {
-    sidebar.classList.add('-translate-x-full')
-    overlay.classList.add('hidden')
-  }
-}
-
 function getNormaHours(act) {
   return act.normUnit === 'menit' ? act.normVal / 60 : act.normVal
 }
@@ -611,11 +598,12 @@ function getActivityStatus(act) {
 }
 
 // --- DARK MODE ---
-function handleThemeToggle(isDark) {
+function handleThemeToggle(isDark, { skipCharts = false } = {}) {
   const html = document.documentElement
   const themeIcon = document.getElementById('theme-icon')
   const themeLabel = document.getElementById('theme-label-text')
 
+  // 1) Ganti tema SEKARANG (satu class di <html>, browser langsung menggambar ulang)
   if (isDark) {
     html.classList.add('dark')
     themeIcon.className = 'fa-solid fa-moon text-bps-blue text-lg'
@@ -627,14 +615,25 @@ function handleThemeToggle(isDark) {
     themeLabel.innerText = 'Light Mode'
     localStorage.setItem('theme', 'light')
   }
-  if (currentUser) renderCharts() // warna chart ikut tema
+
+  // 2) Grafik (kerja berat) digambar ulang SETELAH tema terlihat berubah, dan hanya
+  //    kalau grafiknya memang sedang tampil. Tab lain menggambar ulang saat dibuka.
+  if (!skipCharts && currentUser) {
+    requestAnimationFrame(() => setTimeout(() => {
+      const tampil = ['dashboard', 'analytics'].some(t => {
+        const el = byId(`tab-content-${t}`)
+        return el && !el.classList.contains('hidden')
+      })
+      if (tampil) renderCharts()
+    }, 0))
+  }
 }
 
 function initTheme() {
   const savedTheme = localStorage.getItem('theme')
   const isDark = savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
   document.getElementById('theme-toggle-switch').checked = isDark
-  handleThemeToggle(isDark)
+  handleThemeToggle(isDark, { skipCharts: true }) // refreshAllViews() sesudahnya sudah menggambar grafik
 }
 
 // --- EDIT PROFIL ---
@@ -654,15 +653,34 @@ function closeModalProfile() {
   document.getElementById('modal-profile').classList.add('hidden')
 }
 
-function previewProfilePhoto(event) {
-  const file = event.target.files[0]
-  if (file) {
-    const reader = new FileReader()
-    reader.onload = function (e) {
-      tempNewPhotoUrl = e.target.result
-      document.getElementById('profile-preview-img').src = tempNewPhotoUrl
+// Foto dari kamera HP bisa 3-8 MB. Disimpan mentah, ukuran itu ikut terunduh
+// oleh SEMUA pegawai tiap membuka app. Dikecilkan jadi 256x256 JPEG (~15-30 KB).
+function compressImageFile(file, size = 256, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      const side = Math.min(img.width, img.height) // potong tengah jadi persegi
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = size
+      canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size)
+      URL.revokeObjectURL(url)
+      resolve(canvas.toDataURL('image/jpeg', quality))
     }
-    reader.readAsDataURL(file)
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('format gambar tidak didukung')) }
+    img.src = url
+  })
+}
+
+async function previewProfilePhoto(event) {
+  const file = event.target.files[0]
+  if (!file) return
+  try {
+    tempNewPhotoUrl = await compressImageFile(file)
+    document.getElementById('profile-preview-img').src = tempNewPhotoUrl
+  } catch (err) {
+    console.error('[SIMBAK] previewProfilePhoto:', err)
+    showToast('Foto tidak bisa dibaca. Coba format JPG atau PNG.')
   }
 }
 
@@ -676,22 +694,58 @@ async function handleSaveProfile(event) {
     return
   }
 
+  const emp = employees.find(e => e.id === currentUser.empId)
+  const sebelum = { name: currentUser.name, nip: emp ? emp.nip : newNip, photo: emp ? emp.photo : null }
+  const namaBerubah = newName !== sebelum.name
+  const nipBerubah = newNip !== sebelum.nip
+  const fotoBaru = tempNewPhotoUrl
+
+  // Tidak ada yang diubah (mis. cuma ganti tema -- tema sudah tersimpan saat tombolnya digeser)
+  if (!namaBerubah && !nipBerubah && !fotoBaru) {
+    closeModalProfile()
+    showToast('Pengaturan tersimpan.')
+    return
+  }
+
+  // 1) Terapkan ke layar SEKARANG, modal langsung tertutup (tanpa menunggu server)
+  currentUser.name = newName
+  if (emp) {
+    emp.name = newName
+    emp.nip = newNip
+    if (fotoBaru) emp.photo = fotoBaru
+  }
+  tempNewPhotoUrl = null
+  closeModalProfile()
+  updateUserBadgeUI()
+  renderDashboard()
+  renderActivitiesTable()
+  renderEmployeeGrid()
+  if (namaBerubah) renderCharts() // nama pegawai tampil di label grafik
+  showToast('Profil diperbarui.')
+
+  // 2) Simpan ke server di belakang layar (satu permintaan, tanpa muat ulang semua data)
   try {
-    await updateOwnProfile(currentUser.userId, {
+    const hasil = await updateOwnProfile(currentUser.userId, {
       fullName: newName,
       nip: newNip,
-      avatarUrl: tempNewPhotoUrl || undefined
+      avatarUrl: fotoBaru || undefined
     })
-    currentUser.name = newName
-    await loadAllDataFromSupabase()
-
-    updateUserBadgeUI()
-    refreshAllViews()
-    closeModalProfile()
-    showToast('Profil berhasil diperbarui!')
+    if (!hasil) throw new Error('baris profil tidak ter-update (izin akses?)')
   } catch (err) {
+    // 3) Gagal -> kembalikan tampilan ke kondisi semula dan beri tahu
     console.error('[SIMBAK] handleSaveProfile error:', err)
-    showToast('Gagal menyimpan profil (jaringan bermasalah).')
+    currentUser.name = sebelum.name
+    if (emp) {
+      emp.name = sebelum.name
+      emp.nip = sebelum.nip
+      emp.photo = sebelum.photo
+    }
+    updateUserBadgeUI()
+    renderDashboard()
+    renderActivitiesTable()
+    renderEmployeeGrid()
+    if (namaBerubah) renderCharts()
+    showToast('Gagal menyimpan, perubahan dibatalkan. Periksa koneksi lalu coba lagi.')
   }
 }
 
@@ -704,18 +758,20 @@ function updateUserBadgeUI() {
   const welcomeElem = document.getElementById('welcome-user-name')
   if (welcomeElem) welcomeElem.innerText = currentUser.name
 
-  const avatarImg = document.getElementById('user-avatar-img')
-  const avatarText = document.getElementById('user-avatar-text')
-
-  if (emp && emp.photo) {
-    avatarImg.src = emp.photo
-    avatarImg.classList.remove('hidden')
-    avatarText.classList.add('hidden')
-  } else {
-    avatarImg.classList.add('hidden')
-    avatarText.classList.remove('hidden')
-    avatarText.innerText = currentUser.name.split(' ').map(n => n[0]).slice(0, 2).join('')
-  }
+  const initials = currentUser.name.split(' ').map(n => n[0]).slice(0, 2).join('')
+  ;[['user-avatar-img', 'user-avatar-text'], ['header-avatar-img', 'header-avatar-text']].forEach(([imgId, textId]) => {
+    const img = byId(imgId), txt = byId(textId)
+    if (!img || !txt) return
+    if (emp && emp.photo) {
+      img.src = emp.photo
+      img.classList.remove('hidden')
+      txt.classList.add('hidden')
+    } else {
+      img.classList.add('hidden')
+      txt.classList.remove('hidden')
+      txt.innerText = initials
+    }
+  })
 }
 
 function toggleAuthTab(tab) {
@@ -760,26 +816,45 @@ async function handleLogout() {
   await signOut()
 }
 
+const TAB_TITLES = {
+  dashboard: 'Dashboard Beban Kerja',
+  activities: 'Analisis Kegiatan (ABK)',
+  employees: 'Direktori Pegawai',
+  analytics: 'Visual Analytics'
+}
+
 function switchTab(tabName) {
-  if (window.innerWidth < 768) {
-    const sidebar = document.getElementById('sidebar')
-    if (!sidebar.classList.contains('-translate-x-full')) toggleSidebar()
-  }
-
   document.querySelectorAll('.tab-page').forEach(p => p.classList.add('hidden'))
-  document.querySelectorAll('.nav-btn').forEach(btn => {
-    btn.classList.remove('bg-bps-blue', 'text-white', 'shadow')
-    btn.classList.add('text-slate-300', 'hover:bg-slate-800', 'hover:text-white')
-  })
-
-  const targetPage = document.getElementById(`tab-content-${tabName}`)
+  const targetPage = byId(`tab-content-${tabName}`)
   if (targetPage) targetPage.classList.remove('hidden')
 
-  const targetBtn = document.getElementById(`nav-${tabName}`)
-  if (targetBtn) {
-    targetBtn.classList.remove('text-slate-300', 'hover:bg-slate-800', 'hover:text-white')
-    targetBtn.classList.add('bg-bps-blue', 'text-white', 'shadow')
-  }
+  // Sidebar (laptop) + rail (tablet): satu set tombol yang sama, tampilannya diatur CSS
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    const aktif = btn.id === `nav-${tabName}`
+    btn.classList.toggle('bg-bps-blue', aktif)
+    btn.classList.toggle('text-white', aktif)
+    btn.classList.toggle('shadow', aktif)
+    btn.classList.toggle('nav-active', aktif)
+    btn.classList.toggle('text-slate-300', !aktif)
+    btn.classList.toggle('hover:bg-slate-800', !aktif)
+    btn.classList.toggle('hover:text-white', !aktif)
+    aktif ? btn.setAttribute('aria-current', 'page') : btn.removeAttribute('aria-current')
+  })
+
+  // Bar navigasi bawah (HP)
+  document.querySelectorAll('.bnav-item').forEach(btn => {
+    const aktif = btn.dataset.tab === tabName
+    btn.classList.toggle('is-active', aktif)
+    aktif ? btn.setAttribute('aria-current', 'page') : btn.removeAttribute('aria-current')
+  })
+
+  // Judul halaman ikut menu aktif (di HP/tablet tidak ada sidebar yang menunjukkan posisi)
+  const titleEl = byId('page-title-dyn')
+  if (titleEl) titleEl.textContent = TAB_TITLES[tabName] || ''
+
+  // Pindah menu = mulai dari atas halaman
+  const scroller = byId('main-scroll')
+  if (scroller) scroller.scrollTo({ top: 0 })
 
   if (tabName === 'dashboard' || tabName === 'analytics') {
     setTimeout(() => renderCharts(), 100)
@@ -821,15 +896,15 @@ function renderDashboard() {
     const tr = document.createElement('tr')
     tr.className = 'hover:bg-slate-50 transition'
     tr.innerHTML = `
-      <td class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">
+      <td data-primary class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">
         <div>${escapeHtml(emp.name)}</div>
         <div class="text-xs text-slate-400 font-normal">NIP: ${escapeHtml(emp.nip)}</div>
       </td>
-      <td class="py-3.5 px-4 sm:px-6 text-slate-600">${escapeHtml(emp.division)}</td>
-      <td class="py-3.5 px-4 sm:px-6 font-medium text-slate-700">${emp.actCount} Kegiatan</td>
-      <td class="py-3.5 px-4 sm:px-6 font-bold text-slate-800">${emp.hours.toFixed(1)} Jam</td>
-      <td class="py-3.5 px-4 sm:px-6 font-bold ${emp.status.textClass}">${emp.percent}%</td>
-      <td class="py-3.5 px-4 sm:px-6">
+      <td data-label="Fungsi / Tim" class="py-3.5 px-4 sm:px-6 text-slate-600">${escapeHtml(emp.division)}</td>
+      <td data-label="Jumlah Kegiatan" class="py-3.5 px-4 sm:px-6 font-medium text-slate-700">${emp.actCount} Kegiatan</td>
+      <td data-label="Total Jam" class="py-3.5 px-4 sm:px-6 font-bold text-slate-800">${emp.hours.toFixed(1)} Jam</td>
+      <td data-label="Beban Kerja" class="py-3.5 px-4 sm:px-6 font-bold ${emp.status.textClass}">${emp.percent}%</td>
+      <td data-label="Status" class="py-3.5 px-4 sm:px-6">
         <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold border ${emp.status.badgeClass}">
           ${emp.status.label}
         </span>
@@ -880,20 +955,20 @@ function renderActivitiesTable() {
     const tr = document.createElement('tr')
     tr.className = 'hover:bg-slate-50 transition'
     tr.innerHTML = `
-      <td class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">${highlightMatch(act.name, tokens)}</td>
-      <td class="py-3.5 px-4 sm:px-6 text-slate-700">
+      <td data-primary class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">${highlightMatch(act.name, tokens)}</td>
+      <td data-label="Penanggung Jawab" class="py-3.5 px-4 sm:px-6 text-slate-700">
         <div class="font-bold">${emp ? highlightMatch(emp.name, tokens) : '-'}</div>
         <div class="text-[11px] text-slate-400">${emp ? escapeHtml(emp.division) : ''}</div>
       </td>
-      <td class="py-3.5 px-4 sm:px-6 text-center font-medium">${act.normVal} ${act.normUnit}</td>
-      <td class="py-3.5 px-4 sm:px-6 text-center font-medium">${act.volume} Target</td>
-      <td class="py-3.5 px-4 sm:px-6 text-center font-bold text-bps-blue">${totalHours} h</td>
-      <td class="py-3.5 px-4 sm:px-6">
+      <td data-label="Norma Waktu" class="py-3.5 px-4 sm:px-6 text-center font-medium">${act.normVal} ${act.normUnit}</td>
+      <td data-label="Volume Target" class="py-3.5 px-4 sm:px-6 text-center font-medium">${act.volume} Target</td>
+      <td data-label="Total Jam" class="py-3.5 px-4 sm:px-6 text-center font-bold text-bps-blue">${totalHours} h</td>
+      <td data-label="Deadline & Status" class="py-3.5 px-4 sm:px-6">
         <span class="inline-block px-2.5 py-1 rounded-md text-[11px] font-bold border ${status.class}">
           ${status.label}
         </span>
       </td>
-      <td class="py-3.5 px-4 sm:px-6 text-center">
+      <td data-label="Aksi" class="py-3.5 px-4 sm:px-6 text-center">
         ${canManage ? `
           <button onclick="openModalEditActivity('${act.id}')" title="${isAdmin ? 'Edit Kegiatan' : 'Update Progress'}" class="p-1.5 text-slate-500 hover:text-bps-blue transition"><i class="fa-solid fa-pen-to-square"></i></button>
           ${isAdmin ? `<button onclick="handleDeleteActivity('${act.id}')" title="Hapus Kegiatan" class="p-1.5 text-slate-500 hover:text-red-600 transition"><i class="fa-solid fa-trash-can"></i></button>` : ''}
@@ -1313,11 +1388,11 @@ function openModalEmployeeDetail(empId) {
       const totalHours = (getNormaHours(a) * a.volume).toFixed(1)
       const tr = document.createElement('tr')
       tr.innerHTML = `
-        <td class="p-3 font-semibold text-slate-800">${escapeHtml(a.name)}</td>
-        <td class="p-3 text-center">${a.normVal} ${a.normUnit}</td>
-        <td class="p-3 text-center">${a.volume} Target</td>
-        <td class="p-3 text-center font-bold text-bps-blue">${totalHours} h</td>
-        <td class="p-3">
+        <td data-primary class="p-3 font-semibold text-slate-800">${escapeHtml(a.name)}</td>
+        <td data-label="Norma Waktu" class="p-3 text-center">${a.normVal} ${a.normUnit}</td>
+        <td data-label="Target" class="p-3 text-center">${a.volume} Target</td>
+        <td data-label="Total Jam" class="p-3 text-center font-bold text-bps-blue">${totalHours} h</td>
+        <td data-label="Progress" class="p-3">
           <div class="space-y-1">
             <div class="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
               <div class="bg-bps-blue h-1.5 rounded-full" style="width: ${a.progress}%"></div>
@@ -1325,7 +1400,7 @@ function openModalEmployeeDetail(empId) {
             <div class="text-[10px] text-slate-400 font-semibold">${a.progress}% Selesai</div>
           </div>
         </td>
-        <td class="p-3 text-center">
+        <td data-label="Status" class="p-3 text-center">
           <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${actStatus.class}">${actStatus.label}</span>
         </td>
       `
@@ -1386,7 +1461,6 @@ Object.assign(window, {
   handleRegisterSubmit,
   handleRegNipBlur,
   handleCpNipBlur,
-  toggleSidebar,
   handleThemeToggle,
   openModalProfile,
   closeModalProfile,
