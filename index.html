@@ -316,6 +316,9 @@
         .act-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border-radius: 999px; font-size: 15px;
                    background: #eef4fb; color: #007BFF; box-shadow: inset 0 0 0 1px rgba(0,123,255,.12);
                    transition: background-color .2s ease, color .2s ease, transform .2s cubic-bezier(.34,1.6,.5,1), box-shadow .2s ease; }
+        /* Sel AKSI: kedua tombol selalu sejajar satu baris dan lurus di tengah */
+        td[data-label="Aksi"] { white-space: nowrap; }
+        .act-btn { vertical-align: middle; }
         .act-btn + .act-btn { margin-left: 10px; }
         @container page (min-width: 720px) { .act-btn { width: 36px; height: 36px; font-size: 14px; } .act-btn + .act-btn { margin-left: 12px; } }
         .act-btn:hover { background: #dbeafe; transform: translateY(-1px); box-shadow: 0 6px 14px -8px rgba(0,123,255,.6); }
