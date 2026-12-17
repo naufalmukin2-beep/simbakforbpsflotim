@@ -120,6 +120,30 @@ export async function adminCreateEmployee({ fullName, nip, timKerja, jabatan }) 
   return mapProfile(data)
 }
 
+// Admin mengubah data pegawai. RLS (profiles_update_own_or_admin) mengizinkan ini;
+// NIP tetap dicek unik, kecuali milik pegawai itu sendiri.
+export async function updateEmployeeByAdmin(id, { fullName, nip, timKerja, jabatan }) {
+  const trimmedNip = (nip || '').trim()
+  const { data: dup, error: checkErr } = await supabase
+    .from('profiles')
+    .select('id, full_name')
+    .eq('nip', trimmedNip)
+    .neq('id', id)
+    .limit(1)
+  if (checkErr) throw checkErr
+  if (dup && dup.length > 0) {
+    throw new Error(`NIP ${trimmedNip} sudah dipakai oleh "${dup[0].full_name}". Gunakan NIP lain.`)
+  }
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ full_name: fullName, nip: trimmedNip, tim_kerja: timKerja, jabatan })
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return mapProfile(data)
+}
+
 // Dipanggil dari form "Daftar Akun Baru" begitu pegawai ngetik NIP.
 // Membedakan 3 kondisi:
 // - null (NIP belum pernah dipakai sama sekali) -> form dibuka normal.
