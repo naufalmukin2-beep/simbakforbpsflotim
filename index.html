@@ -301,6 +301,39 @@
         button:not(:disabled):active { transform: scale(.97); }
         button:disabled { opacity: .7; cursor: not-allowed; }
 
+        /* Baris pencarian menempel saat di-scroll (tinggi header diukur JS -> --hdr-h) */
+        .sticky-tools { position: sticky; top: calc(var(--hdr-h, 64px) + 8px); z-index: 8; background: #fff;
+                        box-shadow: 0 6px 14px -12px rgba(15,23,42,.35); transition: box-shadow .25s ease; }
+        html.dark .sticky-tools { background: var(--d-surface); border-color: var(--d-border); }
+
+        /* Aksi baris: tombol bulat, ikon bergerak saat disentuh */
+        .act-btn { width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: 12px; color: #64748b;
+                   transition: background-color .2s ease, color .2s ease, transform .2s cubic-bezier(.34,1.6,.5,1); }
+        .act-btn:hover { background: #eef4fb; color: #007BFF; transform: translateY(-1px); }
+        .act-btn:active { transform: scale(.9); }
+        .act-btn.act-del:hover { background: #fdecec; color: #dc2626; }
+        .act-btn .ico-pen { transition: transform .35s cubic-bezier(.34,1.6,.5,1); }
+        .act-btn:hover .ico-pen { transform: rotate(-14deg) translate(1px,-1px); }
+        .act-btn .ico-bin { transform-origin: 50% 20%; transition: transform .35s cubic-bezier(.34,1.6,.5,1); }
+        .act-btn.act-del:hover .ico-bin { animation: lidShake .5s ease; }
+        @keyframes lidShake { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 60% { transform: rotate(8deg); } }
+        html.dark .act-btn { color: var(--d-muted); }
+        html.dark .act-btn:hover { background: rgba(90,170,255,.14); color: var(--d-link); }
+        html.dark .act-btn.act-del:hover { background: rgba(239,68,68,.16); color: #f87171; }
+
+        /* Kartu kegiatan di HP: baris ringkas, detail bisa dibuka (expand) */
+        .act-toggle { display: none; }
+        @container page (max-width: 719px) {
+            .act-toggle { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 8px; border-radius: 999px;
+                          background: #eef4fb; color: #007BFF; vertical-align: middle; transition: transform .35s cubic-bezier(.34,1.5,.5,1), background-color .2s ease; }
+            .act-toggle:active { transform: scale(.88); }
+            html.dark .act-toggle { background: rgba(90,170,255,.16); color: var(--d-link); }
+            #tab-content-activities .act-row:not(.open) td.act-detail { display: none; }
+            #tab-content-activities .act-row.open .act-toggle { transform: rotate(180deg); }
+            #tab-content-activities .act-row td.act-detail { animation: fadeUp .3s ease backwards; }
+            #tab-content-activities .act-row td[data-primary] { display: flex; align-items: center; justify-content: space-between; }
+        }
+
         /* hasil pencarian: huruf yang cocok di-highlight */
         mark.hl { background: rgba(0, 123, 255, .18); color: inherit; border-radius: 3px; padding: 0 1px; }
         html.dark mark.hl { background: rgba(90, 170, 255, .3); }
@@ -782,7 +815,7 @@
 
                 <!-- TAB 2: ANALISIS KEGIATAN (ABK) -->
                 <div id="tab-content-activities" class="tab-page hidden space-y-6 animate-fade-in">
-                    <div class="bar-row bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm justify-between gap-4">
+                    <div class="sticky-tools bar-row bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm justify-between gap-4">
                         <div class="flex-1 flex flex-col sm:flex-row items-center gap-3 w-full">
                             <div class="relative w-full sm:w-72">
                                 <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
@@ -832,7 +865,7 @@
 
                 <!-- TAB 3: DIREKTORI PEGAWAI -->
                 <div id="tab-content-employees" class="tab-page hidden space-y-6 animate-fade-in">
-                    <div class="bar-row bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm justify-between gap-4">
+                    <div class="sticky-tools bar-row bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm justify-between gap-4">
                         <div class="flex-1 flex flex-col sm:flex-row items-center gap-3 w-full">
                             <div class="relative w-full sm:w-80">
                                 <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3 text-slate-400 text-sm"></i>
@@ -1127,7 +1160,7 @@
             <div class="bg-bps-navy p-5 text-white flex items-center justify-between">
                 <div class="flex items-center space-x-2">
                     <i class="fa-solid fa-user-plus text-bps-accent"></i>
-                    <h3 class="font-bold text-base">Tambah Pegawai</h3>
+                    <h3 id="emp-form-title" class="font-bold text-base">Tambah Pegawai</h3>
                 </div>
                 <button onclick="closeModalAddEmployee()" class="text-slate-300 hover:text-white">
                     <i class="fa-solid fa-xmark text-lg"></i>
@@ -1135,7 +1168,8 @@
             </div>
 
             <form id="form-add-employee" onsubmit="handleSaveNewEmployee(event)" class="p-6 space-y-4">
-                <p class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2.5 leading-relaxed">
+                <input type="hidden" id="form-emp-id">
+                <p id="emp-form-note" class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-2.5 leading-relaxed">
                     Pegawai ini belum punya akun login. Kalau nanti perlu login sendiri, dia bisa daftar manual lewat layar login (email asli + password).
                 </p>
                 <div>
@@ -1167,7 +1201,7 @@
 
                 <div class="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">
                     <button type="button" onclick="closeModalAddEmployee()" class="px-4 py-2 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-xl text-xs font-semibold transition">Batal</button>
-                    <button type="submit" class="px-5 py-2 bg-bps-blue hover:bg-blue-600 text-white rounded-xl text-xs font-semibold transition shadow-sm">Simpan Pegawai</button>
+                    <button id="emp-form-submit" type="submit" class="px-5 py-2 bg-bps-blue hover:bg-blue-600 text-white rounded-xl text-xs font-semibold transition shadow-sm">Simpan Pegawai</button>
                 </div>
             </form>
         </div>
@@ -1184,9 +1218,12 @@
                         <p id="modal-emp-role-div" class="text-xs text-slate-300">Jabatan • Tim Kerja</p>
                     </div>
                 </div>
-                <button onclick="closeModalEmployeeDetail()" class="text-slate-300 hover:text-white">
-                    <i class="fa-solid fa-xmark text-lg"></i>
-                </button>
+                <div class="flex items-center gap-3">
+                    <button id="modal-emp-edit-btn" type="button" onclick="openModalEditEmployee()" class="admin-only hidden text-xs font-semibold px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition flex items-center gap-1.5"><i class="fa-solid fa-pen"></i>Edit Data</button>
+                    <button onclick="closeModalEmployeeDetail()" class="text-slate-300 hover:text-white">
+                        <i class="fa-solid fa-xmark text-lg"></i>
+                    </button>
+                </div>
             </div>
 
             <div class="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1">
