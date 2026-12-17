@@ -154,6 +154,38 @@ function initInteractions() {
   }
   syncHeaderHeight()
   window.addEventListener('resize', debounce(syncHeaderHeight, 120))
+  if (window.ResizeObserver && document.querySelector('header')) new ResizeObserver(syncHeaderHeight).observe(document.querySelector('header'))
+
+  // Crop foto profil: geser (pointer) dan zoom (slider / scroll)
+  const stage = byId('crop-stage')
+  if (stage) {
+    stage.addEventListener('pointerdown', e => {
+      if (!cropState) return
+      cropState.drag = { px: e.clientX, py: e.clientY, x: cropState.x, y: cropState.y }
+      stage.setPointerCapture(e.pointerId)
+      stage.style.cursor = 'grabbing'
+    })
+    stage.addEventListener('pointermove', e => {
+      const d = cropState && cropState.drag
+      if (!d) return
+      cropState.x = d.x + (e.clientX - d.px)
+      cropState.y = d.y + (e.clientY - d.py)
+      renderCrop()
+    })
+    const endDrag = () => { if (cropState) cropState.drag = null; stage.style.cursor = 'grab' }
+    stage.addEventListener('pointerup', endDrag)
+    stage.addEventListener('pointercancel', endDrag)
+    stage.addEventListener('wheel', e => {
+      if (!cropState) return
+      e.preventDefault()
+      const z = Math.min(3, Math.max(1, cropState.zoom * (e.deltaY < 0 ? 1.08 : 0.93)))
+      setCropZoom(z)
+      byId('crop-zoom').value = z
+    }, { passive: false })
+  }
+  byId('crop-zoom')?.addEventListener('input', e => { if (cropState) setCropZoom(Number(e.target.value)) })
+  byId('crop-apply')?.addEventListener('click', applyCrop)
+  byId('crop-cancel')?.addEventListener('click', closeCrop)
   const wire = (inputId, clearId, selectId, render) => {
     const input = byId(inputId), clear = byId(clearId), select = byId(selectId)
     const syncClear = () => { if (clear && input) clear.classList.toggle('hidden', !input.value) }
@@ -622,6 +654,8 @@ function handleThemeToggle(isDark, { skipCharts = false } = {}) {
   const html = document.documentElement
   const themeIcon = document.getElementById('theme-icon')
   const themeLabel = document.getElementById('theme-label-text')
+  const profSwitch = byId('prof-theme-switch')
+  if (profSwitch) profSwitch.checked = !!isDark
 
   // 1) Ganti tema SEKARANG (satu class di <html>, browser langsung menggambar ulang)
   if (isDark) {
@@ -665,6 +699,7 @@ function openModalProfile() {
   document.getElementById('profile-input-nip').value = emp ? emp.nip : ''
   document.getElementById('profile-preview-img').src = emp && emp.photo ? emp.photo : DEFAULT_PHOTO
   tempNewPhotoUrl = null
+  closeCrop()
 
   document.getElementById('modal-profile').classList.remove('hidden')
 }
@@ -692,16 +727,79 @@ function compressImageFile(file, size = 256, quality = 0.82) {
   })
 }
 
+let cropState = null
+
 async function previewProfilePhoto(event) {
   const file = event.target.files[0]
   if (!file) return
-  try {
-    tempNewPhotoUrl = await compressImageFile(file)
-    document.getElementById('profile-preview-img').src = tempNewPhotoUrl
-  } catch (err) {
-    console.error('[SIMBAK] previewProfilePhoto:', err)
+  openCropper(file)
+}
+
+function openCropper(file) {
+  const panel = byId('crop-panel'), img = byId('crop-img')
+  panel.classList.remove('hidden')
+  const url = URL.createObjectURL(file)
+  img.onload = () => { URL.revokeObjectURL(url); initCropState(img) }
+  img.onerror = () => {
+    URL.revokeObjectURL(url)
+    closeCrop()
     showToast('Foto tidak bisa dibaca. Coba format JPG atau PNG.')
   }
+  img.src = url
+}
+
+// Skala dasar = "cover" (gambar memenuhi lingkaran). zoom 1..3 di atasnya.
+function initCropState(img) {
+  const stage = byId('crop-stage').clientWidth
+  const base = Math.max(stage / img.naturalWidth, stage / img.naturalHeight)
+  const w = img.naturalWidth * base, h = img.naturalHeight * base
+  cropState = { stage, base, zoom: 1, x: (stage - w) / 2, y: (stage - h) / 2, drag: null }
+  img.style.width = img.naturalWidth + 'px'
+  img.style.height = img.naturalHeight + 'px'
+  byId('crop-zoom').value = 1
+  renderCrop()
+}
+
+const cropScale = () => cropState.base * cropState.zoom
+
+function renderCrop() {
+  const st = cropState, img = byId('crop-img'), s = cropScale()
+  const w = img.naturalWidth * s, h = img.naturalHeight * s
+  // jangan sampai ada sisi lingkaran yang kosong
+  st.x = Math.min(0, Math.max(st.stage - w, st.x))
+  st.y = Math.min(0, Math.max(st.stage - h, st.y))
+  img.style.transform = `translate(${st.x}px, ${st.y}px) scale(${s})`
+}
+
+// Zoom tetap berpusat di tengah lingkaran, tidak melompat.
+function setCropZoom(z) {
+  const st = cropState, oldS = cropScale()
+  const cx = (st.stage / 2 - st.x) / oldS, cy = (st.stage / 2 - st.y) / oldS
+  st.zoom = z
+  const newS = cropScale()
+  st.x = st.stage / 2 - cx * newS
+  st.y = st.stage / 2 - cy * newS
+  renderCrop()
+}
+
+function applyCrop() {
+  if (!cropState) return
+  const img = byId('crop-img'), st = cropState, s = cropScale()
+  const side = st.stage / s
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  canvas.getContext('2d').drawImage(img, -st.x / s, -st.y / s, side, side, 0, 0, 256, 256)
+  tempNewPhotoUrl = canvas.toDataURL('image/jpeg', 0.85)
+  byId('profile-preview-img').src = tempNewPhotoUrl
+  closeCrop()
+}
+
+function closeCrop() {
+  byId('crop-panel')?.classList.add('hidden')
+  const img = byId('crop-img')
+  if (img) img.removeAttribute('src')
+  cropState = null
+  document.querySelectorAll('input[type=file]').forEach(i => { i.value = '' })
 }
 
 async function handleSaveProfile(event) {
@@ -769,9 +867,28 @@ async function handleSaveProfile(event) {
   }
 }
 
+// Foto, nama, NIP, jabatan di bar bawah (HP) dan halaman profil.
+function renderOwnProfileUI(emp) {
+  const photo = (emp && emp.photo) || DEFAULT_PHOTO
+  const initials = currentUser.name.split(' ').map(n => n[0]).slice(0, 2).join('')
+  const bImg = byId('bnav-avatar-img'), bTxt = byId('bnav-avatar-text')
+  if (bImg && bTxt) {
+    bImg.src = photo
+    bImg.classList.remove('hidden')
+    bTxt.classList.add('hidden')
+    bTxt.innerText = initials
+  }
+  const pImg = byId('prof-avatar-img')
+  if (pImg) pImg.src = photo
+  if (byId('prof-name')) byId('prof-name').innerText = currentUser.name
+  if (byId('prof-role')) byId('prof-role').innerText = emp ? emp.role : ''
+  if (byId('prof-nip')) byId('prof-nip').innerText = emp ? `NIP ${emp.nip}` : ''
+}
+
 function updateUserBadgeUI() {
   if (!currentUser) return
   const emp = employees.find(e => e.id === currentUser.empId)
+  renderOwnProfileUI(emp)
 
   document.getElementById('user-name-badge').innerText = currentUser.name
 
@@ -837,6 +954,7 @@ async function handleLogout() {
 }
 
 const TAB_TITLES = {
+  profile: 'Profil Saya',
   dashboard: 'Dashboard Beban Kerja',
   activities: 'Analisis Kegiatan (ABK)',
   employees: 'Direktori Pegawai',
@@ -976,7 +1094,7 @@ function renderActivitiesTable() {
     tr.className = 'act-row hover:bg-slate-50 transition'
     tr.innerHTML = `
       <td data-primary class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">${highlightMatch(act.name, tokens)}<button type="button" class="act-toggle" aria-label="Buka rincian" aria-expanded="false"><i class="fa-solid fa-chevron-down text-[11px]"></i></button></td>
-      <td data-label="Penanggung Jawab" class="act-detail py-3.5 px-4 sm:px-6 text-slate-700">
+      <td data-label="Penanggung Jawab" class="py-3.5 px-4 sm:px-6 text-slate-700">
         <div class="font-bold">${emp ? highlightMatch(emp.name, tokens) : '-'}</div>
         <div class="text-[11px] text-slate-400">${emp ? escapeHtml(emp.division) : ''}</div>
       </td>
