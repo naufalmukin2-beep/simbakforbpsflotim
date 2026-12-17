@@ -15,7 +15,6 @@ import {
   updateOwnProfile,
   markProfileCompleted,
   adminCreateEmployee,
-  updateEmployeeByAdmin,
   checkNipStatus,
   claimProfileByNip,
   insertActivity,
@@ -137,23 +136,6 @@ function hideSkeleton() {
 // Pasang event pencarian & filter lewat JS (bukan atribut onclick di HTML),
 // jadi tidak bergantung pada fungsi global dan bisa di-debounce.
 function initInteractions() {
-  // Expand/collapse kartu kegiatan (HP). Didelegasikan ke tbody supaya tidak perlu pasang listener per baris.
-  byId('activities-table-body')?.addEventListener('click', e => {
-    const btn = e.target.closest('.act-toggle')
-    if (!btn) return
-    const row = btn.closest('.act-row')
-    const open = row.classList.toggle('open')
-    btn.setAttribute('aria-expanded', String(open))
-    btn.setAttribute('aria-label', open ? 'Tutup rincian' : 'Buka rincian')
-  })
-
-  // Tinggi header diukur supaya baris pencarian menempel tepat di bawahnya (HP & desktop)
-  const syncHeaderHeight = () => {
-    const hdr = document.querySelector('header')
-    if (hdr) document.documentElement.style.setProperty('--hdr-h', hdr.offsetHeight + 'px')
-  }
-  syncHeaderHeight()
-  window.addEventListener('resize', debounce(syncHeaderHeight, 120))
   const wire = (inputId, clearId, selectId, render) => {
     const input = byId(inputId), clear = byId(clearId), select = byId(selectId)
     const syncClear = () => { if (clear && input) clear.classList.toggle('hidden', !input.value) }
@@ -609,9 +591,7 @@ function getWorkloadStatus(percent) {
 
 function getActivityStatus(act) {
   if (act.progress >= 100) return { label: 'Selesai', class: 'bg-emerald-100 text-emerald-800 border-emerald-200' }
-  const end = new Date(act.endDate)
-  if (!act.endDate || isNaN(end)) return { label: 'Tanpa Deadline', class: 'bg-slate-100 text-slate-600 border-slate-200' }
-  const diffDays = Math.ceil((end - new Date()) / (1000 * 60 * 60 * 24))
+  const diffDays = Math.ceil((new Date(act.endDate) - new Date()) / (1000 * 60 * 60 * 24))
   if (diffDays < 0) return { label: 'Terlambat', class: 'bg-red-100 text-red-800 border-red-200' }
   if (diffDays <= 2) return { label: `Hampir Deadline (${diffDays} hr)`, class: 'bg-amber-100 text-amber-800 border-amber-200' }
   return { label: `Sedang Berjalan (${diffDays} hr)`, class: 'bg-blue-100 text-blue-800 border-blue-200' }
@@ -973,25 +953,25 @@ function renderActivitiesTable() {
     const canManage = isAdmin || isOwner // admin: full edit; owner: hanya update progress (dikunci di modal)
 
     const tr = document.createElement('tr')
-    tr.className = 'act-row hover:bg-slate-50 transition'
+    tr.className = 'hover:bg-slate-50 transition'
     tr.innerHTML = `
-      <td data-primary class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">${highlightMatch(act.name, tokens)}<button type="button" class="act-toggle" aria-label="Buka rincian" aria-expanded="false"><i class="fa-solid fa-chevron-down text-[11px]"></i></button></td>
-      <td data-label="Penanggung Jawab" class="act-detail py-3.5 px-4 sm:px-6 text-slate-700">
+      <td data-primary class="py-3.5 px-4 sm:px-6 font-semibold text-slate-800">${highlightMatch(act.name, tokens)}</td>
+      <td data-label="Penanggung Jawab" class="py-3.5 px-4 sm:px-6 text-slate-700">
         <div class="font-bold">${emp ? highlightMatch(emp.name, tokens) : '-'}</div>
         <div class="text-[11px] text-slate-400">${emp ? escapeHtml(emp.division) : ''}</div>
       </td>
-      <td data-label="Norma Waktu" class="act-detail py-3.5 px-4 sm:px-6 text-center font-medium">${act.normVal} ${act.normUnit}</td>
-      <td data-label="Volume Target" class="act-detail py-3.5 px-4 sm:px-6 text-center font-medium">${act.volume} Target</td>
-      <td data-label="Total Jam" class="act-detail py-3.5 px-4 sm:px-6 text-center font-bold text-bps-blue">${totalHours} h</td>
-      <td data-label="Deadline & Status" class="act-detail py-3.5 px-4 sm:px-6">
+      <td data-label="Norma Waktu" class="py-3.5 px-4 sm:px-6 text-center font-medium">${act.normVal} ${act.normUnit}</td>
+      <td data-label="Volume Target" class="py-3.5 px-4 sm:px-6 text-center font-medium">${act.volume} Target</td>
+      <td data-label="Total Jam" class="py-3.5 px-4 sm:px-6 text-center font-bold text-bps-blue">${totalHours} h</td>
+      <td data-label="Deadline & Status" class="py-3.5 px-4 sm:px-6">
         <span class="inline-block px-2.5 py-1 rounded-md text-[11px] font-bold border ${status.class}">
           ${status.label}
         </span>
       </td>
-      <td data-label="Aksi" class="act-detail py-3.5 px-4 sm:px-6 text-center">
+      <td data-label="Aksi" class="py-3.5 px-4 sm:px-6 text-center">
         ${canManage ? `
-          <button onclick="openModalEditActivity('${act.id}')" title="${isAdmin ? 'Edit Kegiatan' : 'Update Progress'}" aria-label="${isAdmin ? 'Edit kegiatan' : 'Update progress'}" class="act-btn"><i class="fa-solid fa-pen-to-square ico-pen"></i></button>
-          ${isAdmin ? `<button onclick="handleDeleteActivity('${act.id}')" title="Hapus Kegiatan" aria-label="Hapus kegiatan" class="act-btn act-del"><i class="fa-solid fa-trash-can ico-bin"></i></button>` : ''}
+          <button onclick="openModalEditActivity('${act.id}')" title="${isAdmin ? 'Edit Kegiatan' : 'Update Progress'}" class="p-1.5 text-slate-500 hover:text-bps-blue transition"><i class="fa-solid fa-pen-to-square"></i></button>
+          ${isAdmin ? `<button onclick="handleDeleteActivity('${act.id}')" title="Hapus Kegiatan" class="p-1.5 text-slate-500 hover:text-red-600 transition"><i class="fa-solid fa-trash-can"></i></button>` : ''}
         ` : `<span class="text-xs text-slate-300 italic">-</span>`}
       </td>
     `
@@ -1006,32 +986,11 @@ function renderActivitiesTable() {
 // ---------------------------------------------------------------
 function openModalAddEmployee() {
   if (!currentUser || !currentUser.isAdmin) return
-  byId('form-emp-id').value = ''
-  byId('emp-form-title').textContent = 'Tambah Pegawai'
-  byId('emp-form-submit').textContent = 'Simpan Pegawai'
-  byId('emp-form-note').textContent = 'Pegawai ini belum punya akun login. Kalau nanti perlu login sendiri, dia bisa daftar manual lewat layar login (email asli + password).'
   document.getElementById('form-emp-name').value = ''
   document.getElementById('form-emp-nip').value = ''
   document.getElementById('form-emp-division').value = 'Subbagian Umum'
   document.getElementById('form-emp-role').value = ''
   document.getElementById('modal-add-employee').classList.remove('hidden')
-}
-
-// Admin: ubah data pegawai (nama, NIP, tim, jabatan) lewat form yang sama dengan "Tambah Pegawai".
-function openModalEditEmployee() {
-  if (!currentUser || !currentUser.isAdmin) return
-  const emp = employees.find(e => e.id === detailEmpId)
-  if (!emp) return
-  byId('form-emp-id').value = emp.id
-  byId('form-emp-name').value = emp.name === 'Tanpa Nama' ? '' : emp.name
-  byId('form-emp-nip').value = emp.nip === '-' ? '' : emp.nip
-  byId('form-emp-division').value = emp.division === '-' ? 'Subbagian Umum' : emp.division
-  byId('form-emp-role').value = emp.role === '-' ? '' : emp.role
-  byId('emp-form-title').textContent = 'Edit Data Pegawai'
-  byId('emp-form-submit').textContent = 'Simpan Perubahan'
-  byId('emp-form-note').textContent = 'Perubahan langsung tersimpan ke database dan berlaku untuk semua pengguna. NIP harus tetap unik.'
-  closeModalEmployeeDetail()
-  byId('modal-add-employee').classList.remove('hidden')
 }
 
 function closeModalAddEmployee() {
@@ -1050,16 +1009,7 @@ async function handleSaveNewEmployee(event) {
     return
   }
 
-  const editId = byId('form-emp-id').value
   try {
-    if (editId) {
-      await updateEmployeeByAdmin(editId, { fullName, nip, timKerja, jabatan })
-      await loadAllDataFromSupabase()
-      closeModalAddEmployee()
-      refreshAllViews()
-      showToast('Data pegawai diperbarui.')
-      return
-    }
     await adminCreateEmployee({ fullName, nip, timKerja, jabatan })
     await loadAllDataFromSupabase()
     closeModalAddEmployee()
@@ -1408,13 +1358,9 @@ async function handleDeleteActivity(actId) {
   }
 }
 
-let detailEmpId = null
-
 function openModalEmployeeDetail(empId) {
   const emp = employees.find(e => e.id === empId)
   if (!emp) return
-  detailEmpId = empId
-  byId('modal-emp-edit-btn')?.classList.toggle('hidden', !(currentUser && currentUser.isAdmin))
 
   const hours = getEmployeeTotalHours(emp.id).toFixed(1)
   const percent = getEmployeeWorkloadPercent(emp.id)
@@ -1533,7 +1479,6 @@ Object.assign(window, {
   openModalEmployeeDetail,
   closeModalEmployeeDetail,
   openModalAddEmployee,
-  openModalEditEmployee,
   closeModalAddEmployee,
   handleSaveNewEmployee,
   exportAllCSV
