@@ -708,6 +708,7 @@
 
                 <!-- TAB 1: DASHBOARD UTAMA -->
                 <div id="tab-content-dashboard" class="tab-page space-y-6 animate-fade-in">
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm"><div class="flex items-center gap-2 text-sm font-semibold text-slate-700"><i class="fa-regular fa-calendar text-bps-blue"></i>Periode <span id="period-label-dash" class="font-normal text-slate-500"></span></div><input type="month" id="period-dash" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-bps-blue"></div>
                     <!-- Banner Sapaan Selamat Datang -->
     <div class="bg-gradient-to-r from-bps-navy to-slate-800 text-white p-5 rounded-2xl shadow-sm flex items-center justify-between">
         <div>
@@ -932,6 +933,7 @@
                 </div>
 
                 <div id="tab-content-analytics" class="tab-page hidden space-y-6 animate-fade-in">
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-sm"><div class="flex items-center gap-2 text-sm font-semibold text-slate-700"><i class="fa-regular fa-calendar text-bps-blue"></i>Periode <span id="period-label-analytics" class="font-normal text-slate-500"></span></div><input type="month" id="period-analytics" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-bps-blue"></div>
                     <div class="auto-grid-2 gap-6">
                         <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200/80 shadow-sm">
                             <h3 class="font-bold text-slate-800 text-sm sm:text-base mb-1">Perbandingan Jam Kerja Efektif Terisi vs Standar</h3>
@@ -1255,6 +1257,12 @@
                         <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Jabatan</label>
                         <input type="text" id="form-emp-role" required placeholder="Statisi Ahli Muda" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-bps-blue focus:outline-none">
                     </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Hari Kerja</label>
+                    <div class="flex flex-wrap gap-1.5"><label class="cursor-pointer"><input type="checkbox" name="emp-wd" value="1" class="peer sr-only"><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-600 peer-checked:bg-bps-blue peer-checked:text-white peer-checked:border-bps-blue">Sen</span></label><label class="cursor-pointer"><input type="checkbox" name="emp-wd" value="2" class="peer sr-only"><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-600 peer-checked:bg-bps-blue peer-checked:text-white peer-checked:border-bps-blue">Sel</span></label><label class="cursor-pointer"><input type="checkbox" name="emp-wd" value="3" class="peer sr-only"><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-600 peer-checked:bg-bps-blue peer-checked:text-white peer-checked:border-bps-blue">Rab</span></label><label class="cursor-pointer"><input type="checkbox" name="emp-wd" value="4" class="peer sr-only"><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-600 peer-checked:bg-bps-blue peer-checked:text-white peer-checked:border-bps-blue">Kam</span></label><label class="cursor-pointer"><input type="checkbox" name="emp-wd" value="5" class="peer sr-only"><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-600 peer-checked:bg-bps-blue peer-checked:text-white peer-checked:border-bps-blue">Jum</span></label><label class="cursor-pointer"><input type="checkbox" name="emp-wd" value="6" class="peer sr-only"><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-600 peer-checked:bg-bps-blue peer-checked:text-white peer-checked:border-bps-blue">Sab</span></label><label class="cursor-pointer"><input type="checkbox" name="emp-wd" value="7" class="peer sr-only"><span class="block px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-600 peer-checked:bg-bps-blue peer-checked:text-white peer-checked:border-bps-blue">Min</span></label></div>
+                    <p class="text-[11px] text-slate-500 mt-1.5">Default Senin–Jumat. Centang Sabtu/Minggu hanya untuk pegawai yang memang masuk.</p>
                 </div>
 
                 <div class="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">

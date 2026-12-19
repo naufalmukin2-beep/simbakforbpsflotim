@@ -1,3 +1,4 @@
+import { activityHoursInPeriod, ALL_WEEKDAYS } from './workdays.js'
 import { supabase } from './supabaseClient.js'
 import {
   signInWithGoogle,
@@ -16,6 +17,7 @@ import {
   markProfileCompleted,
   adminCreateEmployee,
   updateEmployeeByAdmin,
+  fetchHolidays,
   checkNipStatus,
   claimProfileByNip,
   insertActivity,
@@ -25,6 +27,19 @@ import {
 } from './data.js'
 
 const STANDARD_EFF_HOURS = 125
+let holidaySet = new Set()
+let selectedPeriod = currentPeriodKey()
+
+// 'YYYY-MM' untuk bulan ini
+function currentPeriodKey() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
+function periodLabel(key) {
+  const [y, mo] = key.split('-').map(Number)
+  return new Date(y, mo - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+}
 
 // ---------------------------------------------------------------
 // STATE
@@ -136,7 +151,18 @@ function hideSkeleton() {
 
 // Pasang event pencarian & filter lewat JS (bukan atribut onclick di HTML),
 // jadi tidak bergantung pada fungsi global dan bisa di-debounce.
+function setPeriod(key) {
+  if (!key || key === selectedPeriod) return
+  selectedPeriod = key
+  ;['period-dash', 'period-analytics'].forEach(id => { const el = byId(id); if (el) el.value = key })
+  ;['period-label-dash', 'period-label-analytics'].forEach(id => { const el = byId(id); if (el) el.textContent = periodLabel(key) })
+  refreshAllViews()
+}
+
 function initInteractions() {
+  ;['period-dash', 'period-analytics'].forEach(id => byId(id)?.addEventListener('change', e => setPeriod(e.target.value)))
+  ;['period-dash', 'period-analytics'].forEach(id => { const el = byId(id); if (el) el.value = selectedPeriod })
+  ;['period-label-dash', 'period-label-analytics'].forEach(id => { const el = byId(id); if (el) el.textContent = periodLabel(selectedPeriod) })
   // Expand/collapse kartu kegiatan (HP). Didelegasikan ke tbody supaya tidak perlu pasang listener per baris.
   byId('activities-table-body')?.addEventListener('click', e => {
     const btn = e.target.closest('.act-toggle')
@@ -260,8 +286,8 @@ async function handleAuthedSession(session) {
   try {
     // Profil + daftar pegawai + kegiatan diambil BERSAMAAN (sebelumnya berurutan,
     // jadi total waktunya penjumlahan semua).
-    const [profile, emps, acts] = await withTimeout(
-      Promise.all([fetchProfileByUserId(session.user.id), fetchEmployees(), fetchActivities()]),
+    const [profile, emps, acts, hols] = await withTimeout(
+      Promise.all([fetchProfileByUserId(session.user.id), fetchEmployees(), fetchActivities(), fetchHolidays()]),
       20000,
       'Koneksi ke server terlalu lama'
     )
@@ -287,6 +313,7 @@ async function handleAuthedSession(session) {
     }
     employees = emps
     activities = acts
+    holidaySet = new Set(hols)
 
     const sisa = MIN_SKELETON_MS - (performance.now() - startedAt)
     if (sisa > 0) await new Promise(resolve => setTimeout(resolve, sisa))
@@ -303,9 +330,10 @@ async function handleAuthedSession(session) {
 }
 
 async function loadAllDataFromSupabase() {
-  const [emps, acts] = await Promise.all([fetchEmployees(), fetchActivities()])
+  const [emps, acts, hols] = await Promise.all([fetchEmployees(), fetchActivities(), fetchHolidays()])
   employees = emps
   activities = acts
+  holidaySet = new Set(hols)
 }
 
 function showAuthScreen() {
@@ -624,8 +652,14 @@ function getNormaHours(act) {
   return act.normUnit === 'menit' ? act.normVal / 60 : act.normVal
 }
 
+// Jam yang masuk ke periode yang sedang dipilih (bukan total sepanjang waktu).
+// Setiap kegiatan dibagi ke hari kerja pegawai itu dalam rentangnya.
 function getEmployeeTotalHours(empId) {
-  return activities.filter(a => a.empId === empId).reduce((sum, a) => sum + (getNormaHours(a) * a.volume), 0)
+  const emp = employees.find(e => e.id === empId)
+  const workDays = new Set(emp && emp.workDays ? emp.workDays : ALL_WEEKDAYS)
+  return activities
+    .filter(a => a.empId === empId)
+    .reduce((sum, a) => sum + activityHoursInPeriod(a, getNormaHours(a) * a.volume, workDays, holidaySet, selectedPeriod).hours, 0)
 }
 
 function getEmployeeWorkloadPercent(empId) {
@@ -1127,6 +1161,7 @@ function openModalAddEmployee() {
   byId('form-emp-id').value = ''
   byId('emp-form-title').textContent = 'Tambah Pegawai'
   byId('emp-form-submit').textContent = 'Simpan Pegawai'
+  setWorkDayChecks([1, 2, 3, 4, 5])
   byId('emp-form-note').textContent = 'Pegawai ini belum punya akun login. Kalau nanti perlu login sendiri, dia bisa daftar manual lewat layar login (email asli + password).'
   document.getElementById('form-emp-name').value = ''
   document.getElementById('form-emp-nip').value = ''
@@ -1147,9 +1182,14 @@ function openModalEditEmployee() {
   byId('form-emp-role').value = emp.role === '-' ? '' : emp.role
   byId('emp-form-title').textContent = 'Edit Data Pegawai'
   byId('emp-form-submit').textContent = 'Simpan Perubahan'
+  setWorkDayChecks(emp.workDays || [1, 2, 3, 4, 5])
   byId('emp-form-note').textContent = 'Perubahan langsung tersimpan ke database dan berlaku untuk semua pengguna. NIP harus tetap unik.'
   closeModalEmployeeDetail()
   byId('modal-add-employee').classList.remove('hidden')
+}
+
+function setWorkDayChecks(days) {
+  document.querySelectorAll('input[name="emp-wd"]').forEach(i => { i.checked = days.includes(Number(i.value)) })
 }
 
 function closeModalAddEmployee() {
@@ -1161,6 +1201,11 @@ async function handleSaveNewEmployee(event) {
   const fullName = document.getElementById('form-emp-name').value.trim()
   const nip = document.getElementById('form-emp-nip').value.trim()
   const timKerja = document.getElementById('form-emp-division').value
+  const workDays = [...document.querySelectorAll('input[name="emp-wd"]:checked')].map(i => Number(i.value))
+  if (!workDays.length) {
+    alert('Pilih minimal satu hari kerja.')
+    return
+  }
   const jabatan = document.getElementById('form-emp-role').value.trim()
 
   if (!fullName || !nip || !jabatan) {
@@ -1171,14 +1216,14 @@ async function handleSaveNewEmployee(event) {
   const editId = byId('form-emp-id').value
   try {
     if (editId) {
-      await updateEmployeeByAdmin(editId, { fullName, nip, timKerja, jabatan })
+      await updateEmployeeByAdmin(editId, { fullName, nip, timKerja, jabatan, workDays })
       await loadAllDataFromSupabase()
       closeModalAddEmployee()
       refreshAllViews()
       showToast('Data pegawai diperbarui.')
       return
     }
-    await adminCreateEmployee({ fullName, nip, timKerja, jabatan })
+    await adminCreateEmployee({ fullName, nip, timKerja, jabatan, workDays })
     await loadAllDataFromSupabase()
     closeModalAddEmployee()
     refreshAllViews()

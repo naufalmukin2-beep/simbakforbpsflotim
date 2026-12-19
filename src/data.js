@@ -13,6 +13,7 @@ function mapProfile(p) {
     role: p.jabatan || '-',
     photo: p.avatar_url || DEFAULT_PHOTO,
     isAdmin: !!p.is_admin,
+    workDays: Array.isArray(p.work_days) && p.work_days.length ? p.work_days : [1, 2, 3, 4, 5],
     profileCompleted: !!p.profile_completed,
     email: p.email
   }
@@ -85,7 +86,7 @@ export async function completeProfile(userId, { fullName, nip, timKerja, jabatan
 // Pegawai, TANPA akun login (user_id kosong). Kalau pegawai itu nanti
 // daftar sendiri pakai NIP yang sama, otomatis "nyambung" ke baris ini
 // (lihat migrasi klaim-by-NIP), BUKAN bikin duplikat.
-export async function adminCreateEmployee({ fullName, nip, timKerja, jabatan }) {
+export async function adminCreateEmployee({ fullName, nip, timKerja, jabatan, workDays }) {
   const trimmedNip = (nip || '').trim()
 
   if (trimmedNip) {
@@ -111,7 +112,8 @@ export async function adminCreateEmployee({ fullName, nip, timKerja, jabatan }) 
       tim_kerja: timKerja,
       jabatan,
       is_admin: false,
-      profile_completed: true
+      profile_completed: true,
+      work_days: workDays || [1, 2, 3, 4, 5]
     })
     .select()
     .single()
@@ -122,7 +124,7 @@ export async function adminCreateEmployee({ fullName, nip, timKerja, jabatan }) 
 
 // Admin mengubah data pegawai. RLS (profiles_update_own_or_admin) mengizinkan ini;
 // NIP tetap dicek unik, kecuali milik pegawai itu sendiri.
-export async function updateEmployeeByAdmin(id, { fullName, nip, timKerja, jabatan }) {
+export async function updateEmployeeByAdmin(id, { fullName, nip, timKerja, jabatan, workDays }) {
   const trimmedNip = (nip || '').trim()
   const { data: dup, error: checkErr } = await supabase
     .from('profiles')
@@ -136,12 +138,23 @@ export async function updateEmployeeByAdmin(id, { fullName, nip, timKerja, jabat
   }
   const { data, error } = await supabase
     .from('profiles')
-    .update({ full_name: fullName, nip: trimmedNip, tim_kerja: timKerja, jabatan })
+    .update({ full_name: fullName, nip: trimmedNip, tim_kerja: timKerja, jabatan, work_days: workDays || [1, 2, 3, 4, 5] })
     .eq('id', id)
     .select()
     .single()
   if (error) throw error
   return mapProfile(data)
+}
+
+// Daftar hari libur (libur nasional & cuti bersama) untuk pembagian jam.
+// Kalau tabel belum ada / gagal, dianggap kosong supaya aplikasi tetap jalan.
+export async function fetchHolidays() {
+  const { data, error } = await supabase.from('holidays').select('day')
+  if (error) {
+    console.warn('[SIMBAK] Daftar libur belum bisa dibaca:', error.message)
+    return []
+  }
+  return (data || []).map(r => String(r.day).slice(0, 10))
 }
 
 // Dipanggil dari form "Daftar Akun Baru" begitu pegawai ngetik NIP.
